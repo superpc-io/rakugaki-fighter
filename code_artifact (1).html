@@ -1,0 +1,3072 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>落書きファイター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            touch-action: none;
+        }
+        .game-btn {
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
+        }
+        .game-btn:active {
+            transform: scale(0.95) translateY(2px);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center p-2 sm:p-4">
+
+    <!-- ヘッダー & ステップタブ -->
+    <div class="w-full max-w-2xl bg-slate-800 rounded-2xl shadow-xl border border-slate-700 overflow-hidden">
+        <header class="bg-gradient-to-r from-indigo-600 to-purple-600 p-3 sm:p-4 flex items-center justify-between">
+            <h1 class="text-lg sm:text-xl font-black tracking-wide flex items-center gap-2">
+                <span>⚔️</span> 落書きファイター
+            </h1>
+            <div class="flex items-center gap-2">
+                <span id="save-indicator" class="text-[11px] font-bold bg-emerald-500/25 border border-emerald-300/40 text-emerald-100 px-2.5 py-1 rounded-full">
+                    💾 保存済
+                </span>
+                <span id="status-badge" class="text-xs font-bold bg-black/30 px-3 py-1 rounded-full">
+                    パーツ: 0 / 5+
+                </span>
+            </div>
+        </header>
+
+        <!-- ナビゲーション -->
+        <nav class="grid grid-cols-6 bg-slate-900/60 border-b border-slate-700 text-[11px] sm:text-sm font-bold">
+            <button onclick="switchStep(1)" id="tab-1" class="py-3 text-center border-b-2 border-indigo-400 text-indigo-300 transition">1. 描く</button>
+            <button onclick="switchStep(2)" id="tab-2" class="py-3 text-center border-b-2 border-transparent text-slate-400 hover:text-white transition">2. 骨格</button>
+            <button onclick="switchStep(3)" id="tab-3" class="py-3 text-center border-b-2 border-transparent text-slate-400 hover:text-white transition">3. 動き</button>
+            <button onclick="switchStep(4)" id="tab-4" class="py-3 text-center border-b-2 border-transparent text-slate-400 hover:text-white transition">4. 対戦</button>
+            <button onclick="switchStep(5)" id="tab-5" class="py-3 text-center border-b-2 border-transparent text-slate-400 hover:text-white transition">5. 旅</button>
+            <button onclick="switchStep(6)" id="tab-6" class="py-3 text-center border-b-2 border-transparent text-slate-400 hover:text-white transition">6. 通信</button>
+        </nav>
+
+        <!-- 警告メッセージボックス（alert代わり） -->
+        <div id="msg-box" class="hidden m-3 p-3 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-sm font-bold text-center"></div>
+
+        <!-- コンテンツエリア -->
+        <main class="p-3 sm:p-4">
+
+            <!-- STEP 1: お絵描き -->
+            <section id="step-1" class="flex flex-col items-center gap-3">
+                <p class="text-xs sm:text-sm text-slate-300 text-center">
+                    好きなパーツを <b class="text-amber-300">合計5つ以上</b> 描こう！（<b class="text-emerald-300">足は無しでもOK！</b>）
+                </p>
+
+                <!-- パーツ選択ボタン -->
+                <div id="part-buttons" class="flex flex-wrap justify-center gap-1.5 w-full"></div>
+
+                <!-- ツールバー -->
+                <div class="flex flex-wrap items-center justify-center gap-2 bg-slate-900/60 p-2 rounded-xl w-full">
+                    <input type="color" id="draw-color" value="#38bdf8" class="w-8 h-8 rounded cursor-pointer border-0 bg-transparent">
+                    <label class="text-xs text-slate-300 flex items-center gap-1">
+                        太さ
+                        <input type="range" id="draw-size" min="2" max="24" value="8" class="w-20 accent-indigo-400">
+                    </label>
+                    <button onclick="setEraser(false)" id="btn-pen" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white">ペン</button>
+                    <button onclick="setEraser(true)" id="btn-eraser" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-300">消しゴム</button>
+                    <button onclick="clearCurrentPart()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600/80 hover:bg-rose-600 text-white">消去</button>
+                    <button onclick="drawSampleCharacter()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white game-btn">✨ 見本を描く</button>
+                </div>
+
+                <!-- お絵描きキャンバス -->
+                <div class="relative w-full max-w-[340px] aspect-square bg-white rounded-2xl shadow-inner overflow-hidden border-4 border-slate-600">
+                    <canvas id="guide-canvas" width="360" height="360" class="absolute inset-0 w-full h-full opacity-20 pointer-events-none"></canvas>
+                    <canvas id="draw-canvas" width="360" height="360" class="relative z-10 w-full h-full cursor-crosshair"></canvas>
+                </div>
+
+                <button onclick="switchStep(2)" class="w-full max-w-xs py-3 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 font-black text-white shadow-lg game-btn">
+                    次へ：骨格をつくる →
+                </button>
+            </section>
+
+            <!-- STEP 2: 骨格設定 -->
+            <section id="step-2" class="hidden flex-col items-center gap-3">
+                <p class="text-xs sm:text-sm text-slate-300 text-center">
+                    描いたパーツに合わせて骨格を自動配置しました！丸い関節をドラッグして微調整できます。
+                </p>
+                <div class="relative w-full max-w-[340px] aspect-square bg-slate-900 rounded-2xl border-2 border-slate-600 overflow-hidden shadow-inner">
+                    <canvas id="rig-canvas" width="360" height="360" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+                </div>
+                <div class="flex gap-2 w-full max-w-xs">
+                    <button onclick="autoPlaceJoints(true)" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white game-btn">
+                        ✨ 自動再配置
+                    </button>
+                    <button onclick="switchStep(3)" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 text-sm font-black text-white shadow-lg game-btn">
+                        次へ：動き →
+                    </button>
+                </div>
+            </section>
+
+            <!-- STEP 3: モーション作成 -->
+            <section id="step-3" class="hidden flex-col items-center gap-3">
+                <div class="flex flex-wrap justify-center gap-1.5">
+                    <button onclick="selectAnim('idle')" id="anim-idle" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white">待機</button>
+                    <button onclick="selectAnim('atk1')" id="anim-atk1" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-300">弱攻撃</button>
+                    <button onclick="selectAnim('atk2')" id="anim-atk2" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-300">強攻撃</button>
+                    <button onclick="selectAnim('atk3')" id="anim-atk3" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-300">必殺技</button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="selectFrame(0)" id="frame-0" class="px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-900">ポーズ 1</button>
+                    <button onclick="selectFrame(1)" id="frame-1" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-300">ポーズ 2</button>
+                    <button onclick="toggleAnimPreview()" id="btn-play" class="px-4 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white game-btn">▶ 再生</button>
+                </div>
+                <div class="relative w-full max-w-[340px] aspect-square bg-slate-900 rounded-2xl border-2 border-slate-600 overflow-hidden shadow-inner">
+                    <canvas id="anim-canvas" width="360" height="360" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+                </div>
+
+                <!-- 波動拳（必殺技）お絵描き＆軌道設定パネル -->
+                <div class="w-full bg-slate-900/80 border border-cyan-500/40 rounded-2xl p-3 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs sm:text-sm font-black text-cyan-300">🌊 波動拳カスタム（描く＆軌道設定）</span>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="clearHadoukenCanvas()" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-600/80 hover:bg-rose-600 text-white">弾消去</button>
+                            <button onclick="drawSampleHadouken()" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-cyan-600 hover:bg-cyan-500 text-white game-btn">✨ 見本弾</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                        <div class="flex flex-col items-center gap-1.5">
+                            <div class="relative w-36 h-36 bg-white rounded-xl border-2 border-cyan-400/50 overflow-hidden shadow-inner">
+                                <canvas id="hadouken-canvas" width="180" height="180" class="w-full h-full cursor-crosshair"></canvas>
+                            </div>
+                            <div class="flex items-center gap-2 text-[11px] text-slate-300">
+                                <input type="color" id="hadouken-color" value="#22d3ee" class="w-6 h-6 rounded border-0 bg-transparent cursor-pointer">
+                                <label class="flex items-center gap-1">太さ<input type="range" id="hadouken-size" min="3" max="20" value="9" class="w-16 accent-cyan-400"></label>
+                                <button onclick="toggleHadoukenEraser()" id="btn-h-eraser" class="px-2 py-0.5 rounded bg-slate-700 text-slate-200 font-bold">消し</button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col gap-2 text-xs">
+                            <label class="flex flex-col gap-1">
+                                <span class="text-slate-300 font-bold">軌道タイプ</span>
+                                <select id="hadouken-traj" onchange="updateHadoukenConfigFromUI()" class="bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 text-white font-bold">
+                                    <option value="straight">直進（スタンダード）</option>
+                                    <option value="wave">サイン波（うねり）</option>
+                                    <option value="homing">追尾（相手を狙う）</option>
+                                    <option value="arc">放物線（山なり）</option>
+                                    <option value="spiral">らせん（回転拡散）</option>
+                                </select>
+                            </label>
+                            <label class="flex items-center justify-between gap-2 text-slate-300">
+                                <span>弾速</span>
+                                <input type="range" id="hadouken-speed" min="220" max="680" value="440" oninput="updateHadoukenConfigFromUI()" class="w-28 accent-cyan-400">
+                            </label>
+                            <label class="flex items-center justify-between gap-2 text-slate-300">
+                                <span>振幅/追尾力</span>
+                                <input type="range" id="hadouken-amp" min="10" max="120" value="48" oninput="updateHadoukenConfigFromUI()" class="w-28 accent-cyan-400">
+                            </label>
+                            <label class="flex items-center justify-between gap-2 text-slate-300">
+                                <span>サイズ倍率</span>
+                                <input type="range" id="hadouken-scale" min="60" max="170" value="100" oninput="updateHadoukenConfigFromUI()" class="w-28 accent-cyan-400">
+                            </label>
+                            <label class="flex items-center justify-between gap-2 text-slate-300">
+                                <span>同時発射数</span>
+                                <select id="hadouken-count" onchange="updateHadoukenConfigFromUI()" class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-1 text-white font-bold">
+                                    <option value="1">1発</option>
+                                    <option value="2">2連</option>
+                                    <option value="3">3WAY</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="switchStep(4)" class="w-full max-w-xs py-3 rounded-xl bg-gradient-to-r from-rose-500 to-orange-500 font-black text-white shadow-lg game-btn">
+                    次へ：対戦する！ →
+                </button>
+            </section>
+
+            <!-- STEP 4: 対戦モード -->
+            <section id="step-4" class="hidden flex-col items-center gap-3 w-full">
+                <!-- レベル・SP HUD（対戦） -->
+                <div class="w-full bg-slate-900/75 border border-slate-700 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2 min-w-[170px] flex-1">
+                        <span class="px-2 py-0.5 rounded-md bg-indigo-500/30 border border-indigo-400/50 text-indigo-200 font-black" data-lv-badge>Lv.1</span>
+                        <div class="flex-1">
+                            <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+                                <span>EXP</span>
+                                <span data-exp-text>0 / 80</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div class="h-full bg-gradient-to-r from-amber-400 to-yellow-300 transition-all duration-150" data-exp-bar style="width:0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-emerald-300 font-bold mr-1" data-sp-text>SP: 0</span>
+                        <button onclick="allocateStat('hp')" data-sp-btn class="px-2 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 disabled:opacity-40 font-bold text-white">+HP</button>
+                        <button onclick="allocateStat('atk')" data-sp-btn class="px-2 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 disabled:opacity-40 font-bold text-white">+ATK</button>
+                        <button onclick="allocateStat('spd')" data-sp-btn class="px-2 py-1 rounded-lg bg-cyan-600/80 hover:bg-cyan-500 disabled:opacity-40 font-bold text-white">+SPD</button>
+                        <button onclick="autoAllocateStats()" data-sp-btn class="px-2 py-1 rounded-lg bg-amber-600/80 hover:bg-amber-500 disabled:opacity-40 font-bold text-white">自動配分</button>
+                        <button onclick="toggleSuperGamerMode()" data-sg-btn class="px-2 py-1 rounded-lg bg-fuchsia-700/80 hover:bg-fuchsia-600 text-fuchsia-100 font-bold border border-fuchsia-400/40">⚡ SG: OFF</button>
+                        <button onclick="resetLevelProgress()" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold">Lvリセット</button>
+                    </div>
+                </div>
+                <div class="w-full flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300 px-1" data-stat-caps>
+                    <span>強化上限(各12): HP 0/12 | ATK 0/12 | SPD 0/12</span>
+                    <span class="text-fuchsia-300 font-bold" data-sg-status>通常モード</span>
+                </div>
+
+                <!-- HPバー -->
+                <div class="w-full grid grid-cols-2 gap-3 text-xs font-bold">
+                    <div>
+                        <div class="flex justify-between mb-1"><span>あなた</span><span id="p-hp-text">100/100</span></div>
+                        <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden border border-slate-600">
+                            <div id="p-hp-bar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between mb-1"><span id="e-name" class="truncate">相手</span><span id="e-hp-text">100/100</span></div>
+                        <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden border border-slate-600">
+                            <div id="e-hp-bar" class="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- バトルキャンバス -->
+                <div class="relative w-full aspect-[16/10] bg-slate-900 rounded-2xl border-2 border-slate-600 overflow-hidden shadow-inner">
+                    <canvas id="battle-canvas" width="640" height="400" class="w-full h-full block"></canvas>
+                    <div id="battle-overlay" class="hidden absolute inset-0 bg-black/60 flex flex-col items-center justify-center gap-3 p-4">
+                        <h2 id="battle-result" class="text-2xl sm:text-3xl font-black text-amber-300"></h2>
+                        <button id="battle-retry-btn" onclick="nextBattleRound()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 font-black text-white shadow-lg game-btn">
+                            次の相手と戦う！
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 操作ボタン（スマホ・PC両対応） -->
+                <div class="w-full flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex gap-2">
+                        <button id="btn-left" class="w-16 h-14 rounded-2xl bg-slate-700 active:bg-slate-500 text-2xl font-black shadow-lg border border-slate-500 flex items-center justify-center">◀</button>
+                        <button id="btn-right" class="w-16 h-14 rounded-2xl bg-slate-700 active:bg-slate-500 text-2xl font-black shadow-lg border border-slate-500 flex items-center justify-center">▶</button>
+                        <button onclick="triggerJump('battle')" class="px-3 h-14 rounded-2xl bg-emerald-600 active:bg-emerald-500 text-white font-black text-sm shadow-lg game-btn">跳</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="triggerAttack('battle', 'atk1')" class="px-4 h-14 rounded-2xl bg-amber-500 active:bg-amber-400 text-slate-900 font-black text-sm shadow-lg game-btn">弱</button>
+                        <button onclick="triggerAttack('battle', 'atk2')" class="px-4 h-14 rounded-2xl bg-orange-500 active:bg-orange-400 text-white font-black text-sm shadow-lg game-btn">強</button>
+                        <button onclick="triggerAttack('battle', 'atk3')" class="px-4 h-14 rounded-2xl bg-rose-600 active:bg-rose-500 text-white font-black text-sm shadow-lg game-btn">必殺</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- STEP 5: 旅モード -->
+            <section id="step-5" class="hidden flex-col items-center gap-3 w-full">
+                <!-- レベル・SP HUD（旅） -->
+                <div class="w-full bg-slate-900/75 border border-slate-700 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2 min-w-[170px] flex-1">
+                        <span class="px-2 py-0.5 rounded-md bg-indigo-500/30 border border-indigo-400/50 text-indigo-200 font-black" data-lv-badge>Lv.1</span>
+                        <div class="flex-1">
+                            <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+                                <span>EXP</span>
+                                <span data-exp-text>0 / 80</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div class="h-full bg-gradient-to-r from-amber-400 to-yellow-300 transition-all duration-150" data-exp-bar style="width:0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-emerald-300 font-bold mr-1" data-sp-text>SP: 0</span>
+                        <button onclick="allocateStat('hp')" data-sp-btn class="px-2 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 disabled:opacity-40 font-bold text-white">+HP</button>
+                        <button onclick="allocateStat('atk')" data-sp-btn class="px-2 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 disabled:opacity-40 font-bold text-white">+ATK</button>
+                        <button onclick="allocateStat('spd')" data-sp-btn class="px-2 py-1 rounded-lg bg-cyan-600/80 hover:bg-cyan-500 disabled:opacity-40 font-bold text-white">+SPD</button>
+                        <button onclick="autoAllocateStats()" data-sp-btn class="px-2 py-1 rounded-lg bg-amber-600/80 hover:bg-amber-500 disabled:opacity-40 font-bold text-white">自動配分</button>
+                        <button onclick="toggleSuperGamerMode()" data-sg-btn class="px-2 py-1 rounded-lg bg-fuchsia-700/80 hover:bg-fuchsia-600 text-fuchsia-100 font-bold border border-fuchsia-400/40">⚡ SG: OFF</button>
+                        <button onclick="resetLevelProgress()" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 font-bold">Lvリセット</button>
+                    </div>
+                </div>
+                <div class="w-full flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300 px-1" data-stat-caps>
+                    <span>強化上限(各12): HP 0/12 | ATK 0/12 | SPD 0/12</span>
+                    <span class="text-fuchsia-300 font-bold" data-sg-status>通常モード</span>
+                </div>
+
+                <div class="w-full flex items-center justify-between text-xs font-bold bg-slate-900/60 px-3 py-2 rounded-xl border border-slate-700">
+                    <span id="journey-stage-label" class="text-emerald-300">STAGE 1 / 13：草原の入り口</span>
+                    <span id="journey-hp-label" class="text-amber-300">HP: 100 / 100</span>
+                </div>
+                <div class="w-full grid grid-cols-2 gap-3 text-xs font-bold">
+                    <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden border border-slate-600">
+                        <div id="jp-hp-bar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-150" style="width:100%"></div>
+                    </div>
+                    <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden border border-slate-600">
+                        <div id="je-hp-bar" class="h-full bg-gradient-to-r from-purple-500 to-rose-500 transition-all duration-150" style="width:100%"></div>
+                    </div>
+                </div>
+
+                <div class="relative w-full aspect-[16/10] bg-slate-900 rounded-2xl border-2 border-slate-600 overflow-hidden shadow-inner">
+                    <canvas id="journey-canvas" width="640" height="400" class="w-full h-full block"></canvas>
+                    <div id="journey-overlay" class="hidden absolute inset-0 bg-black/65 flex flex-col items-center justify-center gap-3 p-4">
+                        <h2 id="journey-result" class="text-2xl sm:text-3xl font-black text-amber-300"></h2>
+                        <button id="journey-action-btn" onclick="handleJourneyAction()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 font-black text-white shadow-lg game-btn">
+                            次のステージへ！
+                        </button>
+                    </div>
+                </div>
+
+                <div class="w-full flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex gap-2">
+                        <button id="j-btn-left" class="w-16 h-14 rounded-2xl bg-slate-700 active:bg-slate-500 text-2xl font-black shadow-lg border border-slate-500 flex items-center justify-center">◀</button>
+                        <button id="j-btn-right" class="w-16 h-14 rounded-2xl bg-slate-700 active:bg-slate-500 text-2xl font-black shadow-lg border border-slate-500 flex items-center justify-center">▶</button>
+                        <button onclick="triggerJump('journey')" class="px-3 h-14 rounded-2xl bg-emerald-600 active:bg-emerald-500 text-white font-black text-sm shadow-lg game-btn">跳</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="triggerAttack('journey', 'atk1')" class="px-4 h-14 rounded-2xl bg-amber-500 active:bg-amber-400 text-slate-900 font-black text-sm shadow-lg game-btn">弱</button>
+                        <button onclick="triggerAttack('journey', 'atk2')" class="px-4 h-14 rounded-2xl bg-orange-500 active:bg-orange-400 text-white font-black text-sm shadow-lg game-btn">強</button>
+                        <button onclick="triggerAttack('journey', 'atk3')" class="px-4 h-14 rounded-2xl bg-rose-600 active:bg-rose-500 text-white font-black text-sm shadow-lg game-btn">必殺</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- STEP 6: オンライン対戦ロビー＆バトル -->
+            <section id="step-6" class="hidden flex-col items-center gap-3 w-full">
+                <div class="w-full bg-slate-900/80 border border-indigo-500/40 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-1 rounded-lg bg-indigo-600/30 border border-indigo-400/50 text-indigo-200 font-black">🌐 グローバルマッチ</span>
+                        <select id="global-region" onchange="updateGlobalRegion()" class="bg-slate-800 border border-indigo-400/50 rounded-lg px-2 py-1 text-cyan-200 font-bold">
+                            <option value="GLOBAL">🌍 全世界 (AUTO)</option>
+                            <option value="ASIA">🌏 アジア・日本</option>
+                            <option value="NA">🌎 北米</option>
+                            <option value="EU">🌍 欧州</option>
+                            <option value="SA">🌎 南米</option>
+                            <option value="OCE">🌊 オセアニア</option>
+                        </select>
+                        <button onclick="openOnlinePrepModal()" class="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 font-bold text-white game-btn">⚖️ 割り当てを決めて潜る</button>
+                        <button onclick="startOnlineRandomMatch(false, true)" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-bold text-white game-btn">再マッチ</button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="online-ping" class="text-emerald-300 font-bold">PING: 22ms</span>
+                        <span id="online-status" class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 font-bold">待機中</span>
+                    </div>
+                </div>
+
+                <!-- オンライン事前ステ割り当てパネル（潜る前に決定） -->
+                <div id="online-prep-panel" class="w-full bg-slate-900/95 border border-amber-400/50 rounded-xl p-3 flex flex-col gap-2 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-black text-amber-300">🛡️ オンライン出撃前のステータス割り当て（各上限12・オンライン同ルール適用）</span>
+                        <span class="text-emerald-300 font-bold" data-sp-text>SP: 0</span>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-slate-200" data-stat-caps>
+                        <span>強化上限(各12): HP 0/12 | ATK 0/12 | SPD 0/12</span>
+                        <span class="text-fuchsia-300 font-bold" data-sg-status>オンライン同ルール</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="allocateStat('hp')" data-sp-btn class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 font-bold text-white">+HP</button>
+                        <button onclick="allocateStat('atk')" data-sp-btn class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 font-bold text-white">+ATK</button>
+                        <button onclick="allocateStat('spd')" data-sp-btn class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 font-bold text-white">+SPD</button>
+                        <button onclick="autoAllocateStats()" data-sp-btn class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 font-bold text-white">バランス自動配分</button>
+                        <button onclick="confirmOnlineDive()" class="ml-auto px-4 py-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-cyan-500 font-black text-white shadow game-btn">
+                            決定してランダムマッチに潜る！
+                        </button>
+                    </div>
+                </div>
+
+                <div class="w-full grid grid-cols-2 gap-3 text-xs font-bold">
+                    <div>
+                        <div class="flex justify-between mb-1"><span>あなた (オンライン)</span><span id="op-hp-text">100/100</span></div>
+                        <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden border border-slate-600">
+                            <div id="op-hp-bar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between mb-1"><span id="oe-name" class="truncate">Rival_#777</span><span id="oe-hp-text">100/100</span></div>
+                        <div class="w-full h-3 bg-slate-900 rounded-full overflow-hidden border border-slate-600">
+                            <div id="oe-hp-bar" class="h-full bg-gradient-to-r from-fuchsia-500 to-rose-500 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="relative w-full aspect-[16/10] bg-slate-900 rounded-2xl border-2 border-indigo-500/60 overflow-hidden shadow-inner">
+                    <canvas id="online-canvas" width="640" height="400" class="w-full h-full block"></canvas>
+
+                    <!-- マッチ成立・検索中ポップアップ -->
+                    <div id="online-match-popup" class="hidden absolute inset-0 z-20 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+                        <div class="w-full max-w-sm rounded-3xl bg-gradient-to-b from-indigo-900/95 to-slate-900/95 border-2 border-cyan-300/80 shadow-[0_0_50px_rgba(34,211,238,0.45)] p-5 text-center flex flex-col items-center gap-3 animate-pulse">
+                            <span id="match-popup-tag" class="px-3 py-1 rounded-full bg-cyan-400/20 border border-cyan-300/60 text-cyan-200 text-xs font-black tracking-widest">
+                                MATCH FOUND!
+                            </span>
+                            <h2 id="match-popup-title" class="text-2xl sm:text-3xl font-black text-white drop-shadow">
+                                対戦相手が見つかった！
+                            </h2>
+                            <div class="w-full bg-black/35 border border-white/10 rounded-2xl p-3 flex flex-col gap-1 text-xs">
+                                <div class="text-slate-300">あなた <span class="text-amber-300 font-black mx-1">VS</span> <span id="match-popup-rival" class="text-fuchsia-300 font-black">Player_0000</span></div>
+                                <div id="match-popup-meta" class="text-cyan-200 font-bold">ROOM: RND-0000 / PING: 22ms</div>
+                            </div>
+                            <button onclick="dismissMatchPopup()" class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-indigo-500 text-slate-950 font-black text-sm shadow-lg game-btn">
+                                すぐバトル開始！
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="online-overlay" class="hidden absolute inset-0 bg-black/65 flex flex-col items-center justify-center gap-3 p-4">
+                        <h2 id="online-result" class="text-2xl sm:text-3xl font-black text-amber-300"></h2>
+                        <div class="flex gap-2">
+                            <button onclick="openOnlinePrepModal()" class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-900 font-black shadow-lg game-btn">
+                                割り当て変更
+                            </button>
+                            <button onclick="startOnlineRandomMatch()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 font-black text-white shadow-lg game-btn">
+                                次のランダムマッチ！
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="w-full flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex gap-2">
+                        <button id="o-btn-left" class="w-16 h-14 rounded-2xl bg-slate-700 active:bg-slate-500 text-2xl font-black shadow-lg border border-slate-500 flex items-center justify-center">◀</button>
+                        <button id="o-btn-right" class="w-16 h-14 rounded-2xl bg-slate-700 active:bg-slate-500 text-2xl font-black shadow-lg border border-slate-500 flex items-center justify-center">▶</button>
+                        <button onclick="triggerJump('online')" class="px-3 h-14 rounded-2xl bg-emerald-600 active:bg-emerald-500 text-white font-black text-sm shadow-lg game-btn">跳</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="triggerAttack('online', 'atk1')" class="px-4 h-14 rounded-2xl bg-amber-500 active:bg-amber-400 text-slate-900 font-black text-sm shadow-lg game-btn">弱</button>
+                        <button onclick="triggerAttack('online', 'atk2')" class="px-4 h-14 rounded-2xl bg-orange-500 active:bg-orange-400 text-white font-black text-sm shadow-lg game-btn">強</button>
+                        <button onclick="triggerAttack('online', 'atk3')" class="px-4 h-14 rounded-2xl bg-rose-600 active:bg-rose-500 text-white font-black text-sm shadow-lg game-btn">必殺</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. パーツ・関節・ステート定義
+        // ==========================================
+        const PARTS = [
+            { id: 'head',  label: '頭' },
+            { id: 'torso', label: '胴体' },
+            { id: 'rArm',  label: '右腕' },
+            { id: 'lArm',  label: '左腕' },
+            { id: 'rLeg',  label: '右足' },
+            { id: 'lLeg',  label: '左足' },
+            { id: 'tail',  label: 'しっぽ' },
+            { id: 'wing',  label: '翼・ツノ' },
+            { id: 'mLeg',  label: '第3の足' }
+        ];
+
+        const BONES = [
+            { part: 'torso', from: 'hip',  to: 'neck' },
+            { part: 'head',  from: 'neck', to: 'head' },
+            { part: 'rArm',  from: 'neck', to: 'rHand' },
+            { part: 'lArm',  from: 'neck', to: 'lHand' },
+            { part: 'rLeg',  from: 'hip',  to: 'rFoot' },
+            { part: 'lLeg',  from: 'hip',  to: 'lFoot' },
+            { part: 'tail',  from: 'hip',  to: 'tailEnd' },
+            { part: 'wing',  from: 'neck', to: 'wingEnd' },
+            { part: 'mLeg',  from: 'hip',  to: 'mFoot' }
+        ];
+
+        const DEFAULT_JOINTS = {
+            hip:     { x: 180, y: 210 },
+            neck:    { x: 180, y: 120 },
+            head:    { x: 180, y: 72 },
+            rHand:   { x: 255, y: 165 },
+            lHand:   { x: 105, y: 165 },
+            rFoot:   { x: 220, y: 310 },
+            lFoot:   { x: 140, y: 310 },
+            tailEnd: { x: 95,  y: 235 },
+            wingEnd: { x: 105, y: 80 },
+            mFoot:   { x: 180, y: 315 }
+        };
+
+        const partCanvases = {};
+        PARTS.forEach(p => {
+            const c = document.createElement('canvas');
+            c.width = 360;
+            c.height = 360;
+            partCanvases[p.id] = c;
+        });
+
+        let currentStep = 1;
+        let currentPart = 'head';
+        let isDrawing = false;
+        let isEraser = false;
+        let lastX = 0, lastY = 0;
+
+        let baseJoints = cloneJoints(DEFAULT_JOINTS);
+        let animations = null;
+        let currentAnim = 'idle';
+        let currentFrame = 0;
+        let isPreviewing = false;
+        let previewTime = 0;
+
+        let draggingJoint = null;
+        const keys = { left: false, right: false };
+        let activeHoldDir = null;
+        let activePointerId = null;
+
+        // ==========================================
+        // 1b. レベル・進行保存システム（localStorage永続化）
+        // ==========================================
+        const STAT_CAP = 12;
+        const PROGRESS_STORAGE_KEY = 'doodle_fighter_progress_v1';
+        const STAGE_STORAGE_KEY = 'doodle_fighter_stage_v1';
+        const SETTINGS_STORAGE_KEY = 'doodle_fighter_settings_v1';
+        const HADOUKEN_STORAGE_KEY = 'doodle_fighter_hadouken_v1';
+        const DEFAULT_PROGRESS = { level: 1, exp: 0, sp: 0, bonusHp: 0, bonusAtk: 0, bonusSpd: 0 };
+
+        const hadoukenCanvas = document.createElement('canvas');
+        hadoukenCanvas.width = 180;
+        hadoukenCanvas.height = 180;
+        const hadoukenCtx = hadoukenCanvas.getContext('2d');
+
+        const hadoukenConfig = {
+            traj: 'straight',
+            speed: 440,
+            amp: 48,
+            scale: 1.0,
+            count: 1,
+            color: '#22d3ee'
+        };
+        let hadoukenEraser = false;
+        let isDrawingHadouken = false;
+        let hLastX = 0, hLastY = 0;
+
+        let globalRegion = 'GLOBAL';
+        let globalPlayerId = 'GLB-' + Math.floor(100000 + Math.random() * 900000);
+        const projectiles = [];
+        let hadoukenShotCount = 0;
+        let superGamerMode = false;
+        let superExtremeHardieMode = false;
+        let hardieTapCount = 0;
+        let hardieTapTimer = null;
+        const KONAMI_SEQ = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
+        let konamiIndex = 0;
+
+        function pulseSaveIndicator(label = '💾 保存済') {
+            const el = document.getElementById('save-indicator');
+            if (!el) return;
+            el.textContent = label;
+            el.classList.add('ring-2', 'ring-emerald-300');
+            clearTimeout(window._saveIndicatorTimer);
+            window._saveIndicatorTimer = setTimeout(() => {
+                el.classList.remove('ring-2', 'ring-emerald-300');
+            }, 900);
+        }
+
+        function safeStorageGet(key) {
+            try {
+                return localStorage.getItem(key);
+            } catch (_e) {
+                return null;
+            }
+        }
+
+        function safeStorageSet(key, val) {
+            try {
+                localStorage.setItem(key, val);
+                pulseSaveIndicator('💾 保存済');
+                return true;
+            } catch (_e) {
+                pulseSaveIndicator('⚠️ 未保存');
+                return false;
+            }
+        }
+
+        function loadPlayerProgress() {
+            try {
+                const raw = safeStorageGet(PROGRESS_STORAGE_KEY);
+                if (!raw) return { ...DEFAULT_PROGRESS };
+                const parsed = JSON.parse(raw);
+                return {
+                    level: Math.max(1, Number(parsed.level) || 1),
+                    exp: Math.max(0, Number(parsed.exp) || 0),
+                    sp: Math.max(0, Number(parsed.sp) || 0),
+                    bonusHp: Math.max(0, Math.min(STAT_CAP, Number(parsed.bonusHp) || 0)),
+                    bonusAtk: Math.max(0, Math.min(STAT_CAP, Number(parsed.bonusAtk) || 0)),
+                    bonusSpd: Math.max(0, Math.min(STAT_CAP, Number(parsed.bonusSpd) || 0))
+                };
+            } catch (_e) {
+                return { ...DEFAULT_PROGRESS };
+            }
+        }
+
+        function savePlayerProgress() {
+            safeStorageSet(PROGRESS_STORAGE_KEY, JSON.stringify(playerProgress));
+        }
+
+        function loadSettings() {
+            try {
+                const raw = safeStorageGet(SETTINGS_STORAGE_KEY);
+                if (!raw) return { superGamerMode: false };
+                const parsed = JSON.parse(raw);
+                return { superGamerMode: Boolean(parsed.superGamerMode) };
+            } catch (_e) {
+                return { superGamerMode: false };
+            }
+        }
+
+        function saveSettings() {
+            safeStorageSet(SETTINGS_STORAGE_KEY, JSON.stringify({ superGamerMode }));
+        }
+
+        let playerProgress = loadPlayerProgress();
+        superGamerMode = loadSettings().superGamerMode;
+        const floatingTexts = [];
+
+        function loadStageProgress() {
+            try {
+                const raw = safeStorageGet(STAGE_STORAGE_KEY);
+                if (!raw) return { battleRound: 1, journeyStage: 0 };
+                const parsed = JSON.parse(raw);
+                return {
+                    battleRound: Math.max(1, Number(parsed.battleRound) || 1),
+                    journeyStage: Math.max(0, Math.min(12, Number(parsed.journeyStage) || 0))
+                };
+            } catch (_e) {
+                return { battleRound: 1, journeyStage: 0 };
+            }
+        }
+
+        function saveStageProgress() {
+            safeStorageSet(STAGE_STORAGE_KEY, JSON.stringify({
+                battleRound: Math.max(1, battleRound || 1),
+                journeyStage: Math.max(0, Math.min(12, journeyStage || 0))
+            }));
+        }
+
+        let savedStageProgress = loadStageProgress();
+        // 対戦モード用
+        let battleRound = savedStageProgress.battleRound;
+        let battleOver = false;
+        let battleWon = false;
+        let player = null;
+        let enemy = null;
+
+        // 旅モード用
+        let journeyStage = savedStageProgress.journeyStage;
+        let journeyWon = false;
+        let journeyOver = false;
+        let jPlayer = null;
+        let jEnemy = null;
+        let journeyScrollX = 0;
+        let journeyPhase = 'walk';
+        let battleRewardGranted = false;
+        let journeyRewardGranted = false;
+
+        function expToNextLevel(level) {
+            return Math.floor(80 * Math.pow(1.28, Math.max(1, level) - 1));
+        }
+
+        function getPlayerStats() {
+            const lv = playerProgress.level;
+            const useOnlineRule = superGamerMode || superExtremeHardieMode || currentStep === 6;
+            const ruleHp = useOnlineRule ? 1.15 : 1.0;
+            const ruleAtk = superExtremeHardieMode ? 1.65 : (useOnlineRule ? 1.35 : 1.0);
+            const ruleSpd = superExtremeHardieMode ? 1.55 : (useOnlineRule ? 1.32 : 1.0);
+            const maxHp = Math.round((100 + (lv - 1) * 14 + playerProgress.bonusHp * 12) * ruleHp);
+            const atkScale = (1 + (lv - 1) * 0.08 + playerProgress.bonusAtk * 0.10) * ruleAtk;
+            const speed = Math.round((230 + (lv - 1) * 5 + playerProgress.bonusSpd * 16) * ruleSpd);
+            return { maxHp, atkScale, speed };
+        }
+
+        function addFloatingText(mode, x, y, text, color = '#fde047') {
+            floatingTexts.push({ mode, x, y, text, color, life: 1.1, maxLife: 1.1 });
+        }
+
+        function updateAndDrawFloatingTexts(ctx, mode, dt) {
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                if (ft.mode !== mode) continue;
+                ft.life -= dt;
+                ft.y -= 36 * dt;
+                if (ft.life <= 0) {
+                    floatingTexts.splice(i, 1);
+                    continue;
+                }
+                const alpha = Math.max(0, Math.min(1, ft.life / ft.maxLife));
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.font = '900 20px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = '#0f172a';
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+        }
+
+        function updateLevelHUD() {
+            try {
+                const need = expToNextLevel(playerProgress.level);
+                const pct = Math.max(0, Math.min(100, (playerProgress.exp / need) * 100));
+                document.querySelectorAll('[data-lv-badge]').forEach(el => {
+                    el.textContent = `Lv.${playerProgress.level}`;
+                });
+                document.querySelectorAll('[data-exp-text]').forEach(el => {
+                    el.textContent = `${playerProgress.exp} / ${need}`;
+                });
+                document.querySelectorAll('[data-exp-bar]').forEach(el => {
+                    el.style.width = `${pct}%`;
+                });
+                document.querySelectorAll('[data-sp-text]').forEach(el => {
+                    el.textContent = `SP: ${playerProgress.sp}`;
+                });
+                const allMaxed = playerProgress.bonusHp >= STAT_CAP && playerProgress.bonusAtk >= STAT_CAP && playerProgress.bonusSpd >= STAT_CAP;
+                document.querySelectorAll('[data-sp-btn]').forEach(btn => {
+                    btn.disabled = playerProgress.sp <= 0 || allMaxed;
+                });
+                document.querySelectorAll('[data-stat-caps]').forEach(row => {
+                    const spans = row.querySelectorAll('span');
+                    if (spans[0]) {
+                        spans[0].textContent = `強化上限(各${STAT_CAP}): HP ${playerProgress.bonusHp}/${STAT_CAP} | ATK ${playerProgress.bonusAtk}/${STAT_CAP} | SPD ${playerProgress.bonusSpd}/${STAT_CAP}`;
+                    }
+                    if (spans[1]) {
+                        if (superExtremeHardieMode) {
+                            spans[1].textContent = '☠️ スーパーエクストリームハーディー ON（超鬼畜AI・被ダメ2.2倍・EXP×2.5）';
+                        } else {
+                            spans[1].textContent = superGamerMode
+                                ? '⚡ SGモード ON（オンライン同ルール：ATK×1.35 / SPD×1.32 / EXP×1.5）'
+                                : '通常モード';
+                        }
+                    }
+                });
+                document.querySelectorAll('[data-sg-btn]').forEach(btn => {
+                    if (superExtremeHardieMode) {
+                        btn.textContent = '☠️ SEH: ON';
+                        btn.className = 'px-2 py-1 rounded-lg bg-red-600 text-white font-bold border border-amber-300 shadow animate-pulse';
+                    } else {
+                        btn.textContent = superGamerMode ? '⚡ SG: ON' : '⚡ SG: OFF';
+                        btn.className = superGamerMode
+                            ? 'px-2 py-1 rounded-lg bg-fuchsia-500 text-white font-bold border border-fuchsia-200 shadow'
+                            : 'px-2 py-1 rounded-lg bg-fuchsia-700/80 hover:bg-fuchsia-600 text-fuchsia-100 font-bold border border-fuchsia-400/40';
+                    }
+                });
+            } catch (_e) {}
+        }
+
+        function syncFighterStatsToProgress(f, healFull = false) {
+            if (!f) return;
+            const stats = getPlayerStats();
+            const prevMax = f.maxHp || 100;
+            f.maxHp = stats.maxHp;
+            f.atkScale = stats.atkScale;
+            f.speed = stats.speed;
+            if (healFull) {
+                f.hp = stats.maxHp;
+            } else {
+                const gain = Math.max(0, stats.maxHp - prevMax);
+                f.hp = Math.min(stats.maxHp, f.hp + gain);
+            }
+        }
+
+        function grantExp(amount, mode, anchorFighter) {
+            if (amount <= 0) return;
+            playerProgress.exp += amount;
+            let leveledUp = false;
+            let totalSpGained = 0;
+
+            while (playerProgress.exp >= expToNextLevel(playerProgress.level)) {
+                playerProgress.exp -= expToNextLevel(playerProgress.level);
+                playerProgress.level += 1;
+                playerProgress.sp += 2;
+                totalSpGained += 2;
+                leveledUp = true;
+            }
+
+            savePlayerProgress();
+            updateLevelHUD();
+
+            if (anchorFighter) {
+                addFloatingText(mode, anchorFighter.x, anchorFighter.y - 185, `+${amount} EXP`, '#facc15');
+            }
+
+            if (leveledUp) {
+                syncFighterStatsToProgress(player, false);
+                syncFighterStatsToProgress(jPlayer, false);
+                if (anchorFighter) {
+                    addFloatingText(mode, anchorFighter.x, anchorFighter.y - 225, `LEVEL UP! Lv.${playerProgress.level}`, '#34d399');
+                }
+                showMsg(`🎉 LEVEL UP! Lv.${playerProgress.level}（+${totalSpGained} SP獲得！+HP / +ATK / +SPD で強化しよう）`);
+                updateBattleHPUI();
+                updateJourneyHPUI();
+            }
+        }
+
+        function allocateStat(statKey) {
+            if (playerProgress.sp <= 0) return;
+            if (statKey === 'hp') {
+                if (playerProgress.bonusHp >= STAT_CAP) { showMsg(`HP強化は上限(${STAT_CAP})です！`); return; }
+                playerProgress.bonusHp += 1;
+            } else if (statKey === 'atk') {
+                if (playerProgress.bonusAtk >= STAT_CAP) { showMsg(`ATK強化は上限(${STAT_CAP})です！`); return; }
+                playerProgress.bonusAtk += 1;
+            } else if (statKey === 'spd') {
+                if (playerProgress.bonusSpd >= STAT_CAP) { showMsg(`SPD強化は上限(${STAT_CAP})です！`); return; }
+                playerProgress.bonusSpd += 1;
+            } else return;
+
+            playerProgress.sp -= 1;
+            savePlayerProgress();
+            updateLevelHUD();
+            syncFighterStatsToProgress(player, false);
+            syncFighterStatsToProgress(jPlayer, false);
+            syncFighterStatsToProgress(oPlayer, false);
+            updateBattleHPUI();
+            updateJourneyHPUI();
+            updateOnlineHPUI();
+        }
+
+        function autoAllocateStats() {
+            if (playerProgress.sp <= 0) return;
+            const targets = [
+                { key: 'bonusHp', weight: 5 },
+                { key: 'bonusAtk', weight: 4 },
+                { key: 'bonusSpd', weight: 3 }
+            ];
+            let allocated = 0;
+            while (playerProgress.sp > 0) {
+                targets.sort((a, b) => (playerProgress[a.key] / a.weight) - (playerProgress[b.key] / b.weight));
+                const picked = targets.find(t => playerProgress[t.key] < STAT_CAP);
+                if (!picked) break;
+                playerProgress[picked.key] += 1;
+                playerProgress.sp -= 1;
+                allocated += 1;
+            }
+            if (allocated > 0) {
+                savePlayerProgress();
+                updateLevelHUD();
+                syncFighterStatsToProgress(player, false);
+                syncFighterStatsToProgress(jPlayer, false);
+                syncFighterStatsToProgress(oPlayer, false);
+                updateBattleHPUI();
+                updateJourneyHPUI();
+                updateOnlineHPUI();
+                showMsg(`⚖️ ${allocated} SPを上限12基準でバランス配分しました！`);
+            } else {
+                showMsg(`全ステータスが上限(${STAT_CAP})に達しています！`);
+            }
+        }
+
+        function toggleSuperGamerMode() {
+            if (superExtremeHardieMode) {
+                superExtremeHardieMode = false;
+                superGamerMode = false;
+                saveSettings();
+                updateLevelHUD();
+                showMsg('スーパーエクストリームハーディーモードを解除しました。');
+                return;
+            }
+            superGamerMode = !superGamerMode;
+            saveSettings();
+            updateLevelHUD();
+            syncFighterStatsToProgress(player, false);
+            syncFighterStatsToProgress(jPlayer, false);
+            syncFighterStatsToProgress(oPlayer, false);
+            updateBattleHPUI();
+            updateJourneyHPUI();
+            updateOnlineHPUI();
+            showMsg(superGamerMode ? '⚡ スーパーゲーマーモードON！超反応＆高火力で押し切れ！' : '通常モードに戻しました。');
+        }
+
+        function toggleSuperExtremeHardieMode() {
+            superExtremeHardieMode = !superExtremeHardieMode;
+            if (superExtremeHardieMode) superGamerMode = true;
+            saveSettings();
+            updateLevelHUD();
+            syncFighterStatsToProgress(player, true);
+            syncFighterStatsToProgress(jPlayer, true);
+            syncFighterStatsToProgress(oPlayer, true);
+            updateBattleHPUI();
+            updateJourneyHPUI();
+            updateOnlineHPUI();
+            showMsg(
+                superExtremeHardieMode
+                    ? '☠️ 隠しモード解放！スーパーエクストリームハーディーモードON（EXP×2.5）'
+                    : 'スーパーエクストリームハーディーモードをOFFにしました。'
+            );
+        }
+
+        function getExpMultiplier() {
+            if (superExtremeHardieMode) return 2.5;
+            if (superGamerMode) return 1.5;
+            return 1.0;
+        }
+
+        function resetLevelProgress() {
+            playerProgress = { ...DEFAULT_PROGRESS };
+            battleRound = 1;
+            journeyStage = 0;
+            savePlayerProgress();
+            saveStageProgress();
+            updateLevelHUD();
+            syncFighterStatsToProgress(player, true);
+            syncFighterStatsToProgress(jPlayer, true);
+            if (currentStep === 4) startBattleRound();
+            if (currentStep === 5) startJourneyStage(0);
+            updateBattleHPUI();
+            updateJourneyHPUI();
+            showMsg('レベル・SP・ステージ進行を初期化しました（Lv.1 / STAGE 1）。');
+        }
+
+        function lerpJoints(a, b, t) {
+            const out = {};
+            for (const k in a) {
+                if (!b[k]) { out[k] = { x: a[k].x, y: a[k].y }; continue; }
+                out[k] = {
+                    x: a[k].x + (b[k].x - a[k].x) * t,
+                    y: a[k].y + (b[k].y - a[k].y) * t
+                };
+            }
+            return out;
+        }
+
+        function cloneJoints(joints) {
+            const source = joints || DEFAULT_JOINTS;
+            const out = {};
+            for (const k in source) {
+                const pt = source[k];
+                if (!pt) continue;
+                out[k] = { x: Number(pt.x) || 0, y: Number(pt.y) || 0 };
+            }
+            return out;
+        }
+
+        function showMsg(text) {
+            const box = document.getElementById('msg-box');
+            if (!box) return;
+            if (!text) {
+                box.classList.add('hidden');
+                box.textContent = '';
+                return;
+            }
+            box.textContent = text;
+            box.classList.remove('hidden');
+            clearTimeout(window._msgTimer);
+            window._msgTimer = setTimeout(() => box.classList.add('hidden'), 3500);
+        }
+
+        // ==========================================
+        // 2. お絵描きロジック
+        // ==========================================
+        const drawCanvas = document.getElementById('draw-canvas');
+        const drawCtx = drawCanvas.getContext('2d');
+        const guideCanvas = document.getElementById('guide-canvas');
+        const guideCtx = guideCanvas.getContext('2d');
+
+        function hasPixels(canvas) {
+            const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+            for (let i = 3; i < data.length; i += 16) {
+                if (data[i] > 20) return true;
+            }
+            return false;
+        }
+
+        function countDrawnParts() {
+            return PARTS.filter(p => hasPixels(partCanvases[p.id])).length;
+        }
+
+        function renderPartButtons() {
+            const wrap = document.getElementById('part-buttons');
+            wrap.innerHTML = '';
+            PARTS.forEach(p => {
+                const done = hasPixels(partCanvases[p.id]);
+                const active = p.id === currentPart;
+                const btn = document.createElement('button');
+                btn.className = `px-2.5 py-1.5 rounded-lg text-xs font-bold border transition ${
+                    active ? 'bg-indigo-600 border-indigo-300 text-white' : 'bg-slate-700 border-slate-600 text-slate-200 hover:bg-slate-600'
+                }`;
+                btn.textContent = done ? `✓ ${p.label}` : p.label;
+                btn.onclick = () => selectPart(p.id);
+                wrap.appendChild(btn);
+            });
+            const count = countDrawnParts();
+            const badge = document.getElementById('status-badge');
+            badge.textContent = `パーツ: ${count} / 5+`;
+            badge.className = count >= 5
+                ? 'text-xs font-bold bg-emerald-500/30 text-emerald-200 px-3 py-1 rounded-full'
+                : 'text-xs font-bold bg-rose-500/40 text-rose-100 px-3 py-1 rounded-full';
+        }
+
+        function refreshDrawView() {
+            drawCtx.clearRect(0, 0, 360, 360);
+            drawCtx.drawImage(partCanvases[currentPart], 0, 0);
+            guideCtx.clearRect(0, 0, 360, 360);
+            PARTS.forEach(p => {
+                if (p.id !== currentPart) guideCtx.drawImage(partCanvases[p.id], 0, 0);
+            });
+            renderPartButtons();
+        }
+
+        function selectPart(partId) {
+            currentPart = partId;
+            refreshDrawView();
+        }
+
+        function setEraser(flag) {
+            isEraser = flag;
+            document.getElementById('btn-pen').className = !flag ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white' : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-300';
+            document.getElementById('btn-eraser').className = flag ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white' : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-300';
+        }
+
+        function setHadoukenEraser(flag) {
+            hadoukenEraser = Boolean(flag);
+            const btn = document.getElementById('btn-h-eraser');
+            if (btn) {
+                btn.className = hadoukenEraser
+                    ? 'px-2 py-0.5 rounded bg-rose-600 text-white font-bold'
+                    : 'px-2 py-0.5 rounded bg-slate-700 text-slate-200 font-bold';
+            }
+        }
+
+        function clearCurrentPart() {
+            partCanvases[currentPart].getContext('2d').clearRect(0, 0, 360, 360);
+            refreshDrawView();
+        }
+
+        function getCanvasPos(canvas, e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) * (canvas.width / rect.width),
+                y: (clientY - rect.top) * (canvas.height / rect.height)
+            };
+        }
+
+        function startDraw(e) {
+            e.preventDefault();
+            isDrawing = true;
+            const pos = getCanvasPos(drawCanvas, e);
+            lastX = pos.x;
+            lastY = pos.y;
+            drawStroke(pos.x, pos.y);
+        }
+
+        function moveDraw(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            const pos = getCanvasPos(drawCanvas, e);
+            drawStroke(pos.x, pos.y);
+            lastX = pos.x;
+            lastY = pos.y;
+        }
+
+        function endDraw() {
+            if (!isDrawing) return;
+            isDrawing = false;
+            renderPartButtons();
+        }
+
+        function drawStroke(x, y) {
+            const ctx = partCanvases[currentPart].getContext('2d');
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = Number(document.getElementById('draw-size').value);
+            if (isEraser) {
+                ctx.globalCompositeOperation = 'destination-out';
+            } else {
+                ctx.strokeStyle = document.getElementById('draw-color').value;
+            }
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            ctx.restore();
+            drawCtx.clearRect(0, 0, 360, 360);
+            drawCtx.drawImage(partCanvases[currentPart], 0, 0);
+        }
+
+        drawCanvas.addEventListener('mousedown', startDraw);
+        drawCanvas.addEventListener('mousemove', moveDraw);
+        window.addEventListener('mouseup', endDraw);
+        drawCanvas.addEventListener('touchstart', startDraw, { passive: false });
+        drawCanvas.addEventListener('touchmove', moveDraw, { passive: false });
+        window.addEventListener('touchend', endDraw);
+
+        const drawColorInput = document.getElementById('draw-color');
+        if (drawColorInput) {
+            drawColorInput.addEventListener('input', () => {
+                setEraser(false);
+            });
+            drawColorInput.addEventListener('change', () => {
+                setEraser(false);
+            });
+        }
+
+        function drawSampleCharacter() {
+            PARTS.forEach(p => partCanvases[p.id].getContext('2d').clearRect(0, 0, 360, 360));
+            const c = (id) => partCanvases[id].getContext('2d');
+
+            let ctx = c('torso');
+            ctx.fillStyle = '#3b82f6'; ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.roundRect(145, 118, 70, 98, 22); ctx.fill(); ctx.stroke();
+
+            ctx = c('head');
+            ctx.fillStyle = '#fde68a'; ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(180, 82, 42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath(); ctx.arc(195, 76, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(170, 76, 5, 0, Math.PI * 2); ctx.fill();
+
+            ctx = c('rArm');
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 22; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(195, 132); ctx.lineTo(255, 168); ctx.stroke();
+            ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 14;
+            ctx.beginPath(); ctx.moveTo(195, 132); ctx.lineTo(255, 168); ctx.stroke();
+
+            ctx = c('lArm');
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 22; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(165, 132); ctx.lineTo(108, 168); ctx.stroke();
+            ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 14;
+            ctx.beginPath(); ctx.moveTo(165, 132); ctx.lineTo(108, 168); ctx.stroke();
+
+            ctx = c('rLeg');
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 24; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(195, 205); ctx.lineTo(215, 305); ctx.stroke();
+            ctx.strokeStyle = '#334155'; ctx.lineWidth = 16;
+            ctx.beginPath(); ctx.moveTo(195, 205); ctx.lineTo(215, 305); ctx.stroke();
+
+            ctx = c('lLeg');
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 24; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(165, 205); ctx.lineTo(145, 305); ctx.stroke();
+            ctx.strokeStyle = '#334155'; ctx.lineWidth = 16;
+            ctx.beginPath(); ctx.moveTo(165, 205); ctx.lineTo(145, 305); ctx.stroke();
+
+            refreshDrawView();
+            autoPlaceJoints(true);
+            showMsg('見本キャラを描きました！そのまま「骨格」以降に進めます。');
+        }
+
+        // ==========================================
+        // 3. 骨格の自動配置・描画・ドラッグ
+        // ==========================================
+        function getActiveBones(spritesMap = partCanvases) {
+            return BONES.filter(b => spritesMap[b.part] && hasPixels(spritesMap[b.part]));
+        }
+
+        function getActiveJointKeys(spritesMap = partCanvases) {
+            const set = new Set(['hip', 'neck']);
+            getActiveBones(spritesMap).forEach(b => { set.add(b.from); set.add(b.to); });
+            return Array.from(set);
+        }
+
+        function getPartBounds(canvas) {
+            const d = canvas.getContext('2d').getImageData(0, 0, 360, 360).data;
+            let minX = 360, minY = 360, maxX = 0, maxY = 0, found = false;
+            for (let y = 0; y < 360; y += 2) {
+                for (let x = 0; x < 360; x += 2) {
+                    if (d[(y * 360 + x) * 4 + 3] > 20) {
+                        found = true;
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+            if (!found) return null;
+            return { minX, minY, maxX, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+        }
+
+        function autoPlaceJoints(resetAnims) {
+            const j = cloneJoints(DEFAULT_JOINTS);
+            const torso = getPartBounds(partCanvases.torso);
+            if (torso) {
+                j.hip  = { x: torso.cx, y: torso.maxY - 10 };
+                j.neck = { x: torso.cx, y: torso.minY + 10 };
+            }
+            const head = getPartBounds(partCanvases.head);
+            if (head) j.head = { x: head.cx, y: head.cy };
+            const rArm = getPartBounds(partCanvases.rArm);
+            if (rArm) j.rHand = { x: rArm.maxX - 8, y: rArm.maxY - 8 };
+            const lArm = getPartBounds(partCanvases.lArm);
+            if (lArm) j.lHand = { x: lArm.minX + 8, y: lArm.maxY - 8 };
+            const rLeg = getPartBounds(partCanvases.rLeg);
+            if (rLeg) j.rFoot = { x: rLeg.cx, y: rLeg.maxY - 6 };
+            const lLeg = getPartBounds(partCanvases.lLeg);
+            if (lLeg) j.lFoot = { x: lLeg.cx, y: lLeg.maxY - 6 };
+            const tail = getPartBounds(partCanvases.tail);
+            if (tail) j.tailEnd = { x: tail.minX + 8, y: tail.cy };
+            const wing = getPartBounds(partCanvases.wing);
+            if (wing) j.wingEnd = { x: wing.minX + 8, y: wing.minY + 8 };
+            const mLeg = getPartBounds(partCanvases.mLeg);
+            if (mLeg) j.mFoot = { x: mLeg.cx, y: mLeg.maxY - 6 };
+
+            baseJoints = j;
+            if (resetAnims || !animations) initDefaultAnimations();
+            drawRigCanvas();
+            drawAnimCanvas();
+        }
+
+        function initDefaultAnimations() {
+            const p = (offsets) => {
+                const pose = cloneJoints(baseJoints);
+                for (const k in offsets) {
+                    if (!pose[k]) continue;
+                    pose[k].x = Math.max(12, Math.min(348, baseJoints[k].x + offsets[k].dx));
+                    pose[k].y = Math.max(12, Math.min(348, baseJoints[k].y + offsets[k].dy));
+                }
+                return pose;
+            };
+            animations = {
+                idle: [p({}), p({ neck: { dx: 0, dy: 8 }, head: { dx: 0, dy: 8 }, rHand: { dx: 0, dy: 10 }, lHand: { dx: 0, dy: 10 } })],
+                atk1: [p({ rHand: { dx: -25, dy: 8 } }), p({ rHand: { dx: 62, dy: -22 }, head: { dx: 14, dy: -4 } })],
+                atk2: [p({ lHand: { dx: -28, dy: -22 } }), p({ lHand: { dx: 60, dy: 18 }, rFoot: { dx: 35, dy: -28 } })],
+                atk3: [p({ hip: { dx: -14, dy: 16 }, neck: { dx: -14, dy: 12 } }), p({ hip: { dx: 26, dy: -16 }, rHand: { dx: 70, dy: -20 }, lHand: { dx: 55, dy: -12 }, head: { dx: 24, dy: -12 } })]
+            };
+        }
+
+        function initAnimationsIfNeeded() {
+            if (!animations) initDefaultAnimations();
+        }
+
+        function renderRiggedCharacter(ctx, targetJoints, spritesObj, refJoints = baseJoints) {
+            const order = ['tail', 'wing', 'lLeg', 'mLeg', 'lArm', 'torso', 'head', 'rLeg', 'rArm'];
+            order.forEach(partId => {
+                const sprite = spritesObj[partId];
+                if (!sprite) return;
+                const bone = BONES.find(b => b.part === partId);
+                if (!bone) return;
+                const bFrom = refJoints[bone.from] || DEFAULT_JOINTS[bone.from];
+                const bTo = refJoints[bone.to] || DEFAULT_JOINTS[bone.to];
+                const tFrom = targetJoints[bone.from] || bFrom;
+                const tTo = targetJoints[bone.to] || bTo;
+                if (!bFrom || !bTo || !tFrom || !tTo) return;
+
+                const bDx = bTo.x - bFrom.x, bDy = bTo.y - bFrom.y;
+                const tDx = tTo.x - tFrom.x, tDy = tTo.y - tFrom.y;
+                const baseAngle = Math.atan2(bDy, bDx);
+                const targetAngle = Math.atan2(tDy, tDx);
+                let delta = targetAngle - baseAngle;
+                if (delta > Math.PI) delta -= Math.PI * 2;
+                if (delta < -Math.PI) delta += Math.PI * 2;
+                delta = Math.max(-1.4, Math.min(1.4, delta));
+
+                ctx.save();
+                ctx.translate(tFrom.x, tFrom.y);
+                ctx.rotate(delta);
+                ctx.translate(-bFrom.x, -bFrom.y);
+                ctx.drawImage(sprite, 0, 0);
+                ctx.restore();
+            });
+        }
+
+        function drawBonesOverlay(ctx, joints, spritesMap = partCanvases) {
+            ctx.save();
+            getActiveBones(spritesMap).forEach(b => {
+                const p1 = joints[b.from], p2 = joints[b.to];
+                if (!p1 || !p2) return;
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+                ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+            });
+            getActiveJointKeys(spritesMap).forEach(k => {
+                const p = joints[k];
+                if (!p) return;
+                ctx.fillStyle = k === 'hip' ? '#facc15' : '#f43f5e';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            });
+            ctx.restore();
+        }
+
+        const rigCanvas = document.getElementById('rig-canvas');
+        const rigCtx = rigCanvas.getContext('2d');
+        const animCanvas = document.getElementById('anim-canvas');
+        const animCtx = animCanvas.getContext('2d');
+
+        function drawRigCanvas() {
+            rigCtx.clearRect(0, 0, 360, 360);
+            renderRiggedCharacter(rigCtx, baseJoints, partCanvases, baseJoints);
+            drawBonesOverlay(rigCtx, baseJoints, partCanvases);
+        }
+
+        function drawAnimCanvas() {
+            initAnimationsIfNeeded();
+            animCtx.clearRect(0, 0, 360, 360);
+            let pose = animations[currentAnim][currentFrame];
+            if (isPreviewing) {
+                const t = (Math.sin(previewTime * 5) + 1) * 0.5;
+                pose = lerpJoints(animations[currentAnim][0], animations[currentAnim][1], t);
+            }
+            renderRiggedCharacter(animCtx, pose, partCanvases, baseJoints);
+            if (!isPreviewing) drawBonesOverlay(animCtx, pose, partCanvases);
+        }
+
+        function bindJointDrag(canvas, getJointsObj, redrawFn) {
+            const onDown = (e) => {
+                e.preventDefault();
+                if (canvas === animCanvas && isPreviewing) return;
+                const pos = getCanvasPos(canvas, e);
+                const joints = getJointsObj();
+                let best = null, bestD = 24;
+                getActiveJointKeys(partCanvases).forEach(k => {
+                    const p = joints[k];
+                    if (!p) return;
+                    const d = Math.hypot(pos.x - p.x, pos.y - p.y);
+                    if (d < bestD) { bestD = d; best = k; }
+                });
+                draggingJoint = best;
+            };
+            const onMove = (e) => {
+                if (!draggingJoint) return;
+                e.preventDefault();
+                const pos = getCanvasPos(canvas, e);
+                const joints = getJointsObj();
+                joints[draggingJoint].x = Math.max(12, Math.min(348, pos.x));
+                joints[draggingJoint].y = Math.max(12, Math.min(348, pos.y));
+                redrawFn();
+            };
+            const onUp = () => { draggingJoint = null; };
+            canvas.addEventListener('mousedown', onDown);
+            canvas.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+            canvas.addEventListener('touchstart', onDown, { passive: false });
+            canvas.addEventListener('touchmove', onMove, { passive: false });
+            window.addEventListener('touchend', onUp);
+        }
+
+        bindJointDrag(rigCanvas, () => baseJoints, drawRigCanvas);
+        bindJointDrag(animCanvas, () => animations[currentAnim][currentFrame], drawAnimCanvas);
+
+        function selectAnim(name) {
+            currentAnim = name;
+            ['idle', 'atk1', 'atk2', 'atk3'].forEach(a => {
+                document.getElementById(`anim-${a}`).className = a === name
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white'
+                    : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-300';
+            });
+            drawAnimCanvas();
+        }
+
+        function selectFrame(idx) {
+            currentFrame = idx;
+            isPreviewing = false;
+            document.getElementById('btn-play').textContent = '▶ 再生';
+            document.getElementById('frame-0').className = idx === 0 ? 'px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-900' : 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-300';
+            document.getElementById('frame-1').className = idx === 1 ? 'px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-900' : 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-700 text-slate-300';
+            drawAnimCanvas();
+        }
+
+        function toggleAnimPreview() {
+            isPreviewing = !isPreviewing;
+            document.getElementById('btn-play').textContent = isPreviewing ? '■ 停止' : '▶ 再生';
+            if (isPreviewing) previewTime += 0.1;
+            drawAnimCanvas();
+        }
+
+        function switchStep(step) {
+            const targetStep = Math.max(1, Math.min(6, Number(step) || 1));
+
+            if (targetStep >= 2 && countDrawnParts() < 5) {
+                showMsg('⚠️ パーツを5つ以上描くか、「✨ 見本を描く」を押してから進んでね！');
+                return;
+            }
+
+            currentStep = targetStep;
+            showMsg('');
+
+            for (let i = 1; i <= 6; i++) {
+                const section = document.getElementById(`step-${i}`);
+                const tab = document.getElementById(`tab-${i}`);
+                if (section) {
+                    section.classList.toggle('hidden', i !== currentStep);
+                    section.classList.toggle('flex', i === currentStep);
+                }
+                if (tab) {
+                    tab.className = i === currentStep
+                        ? 'py-3 text-center border-b-2 border-indigo-400 text-indigo-300 transition'
+                        : 'py-3 text-center border-b-2 border-transparent text-slate-400 hover:text-white transition';
+                }
+            }
+
+            if (currentStep === 1) {
+                refreshDrawView();
+            } else if (currentStep === 2) {
+                autoPlaceJoints(false);
+                drawRigCanvas();
+            } else if (currentStep === 3) {
+                initAnimationsIfNeeded();
+                drawAnimCanvas();
+            } else if (currentStep === 4) {
+                updateLevelHUD();
+                if (!player || !enemy) startBattleRound();
+                else {
+                    syncFighterStatsToProgress(player, false);
+                    updateBattleHPUI();
+                }
+            } else if (currentStep === 5) {
+                updateLevelHUD();
+                if (!jPlayer) startJourneyStage(journeyStage || 0);
+                else {
+                    syncFighterStatsToProgress(jPlayer, false);
+                    updateJourneyHPUI();
+                }
+            } else if (currentStep === 6) {
+                updateLevelHUD();
+                if (!oPlayer || !oEnemy) openOnlinePrepModal();
+                else updateOnlineHPUI();
+            }
+        }
+
+        // ==========================================
+        // 6. 対戦 & 旅 ロジック（コンボ調整・ジャンプ・空中技）
+        // ==========================================
+        const MOVE_SPECS = {
+            atk1:    { dur: 0.36, startup: 0.11, baseDmg: 3.5, knockX: 3,   knockY: 0,    hitstun: 0.28, hitstop: 0.03, cancelInto: ['atk1', 'atk2', 'atk3', 'airAtk1', 'airAtk2'], label: '弱' },
+            atk2:    { dur: 0.68, startup: 0.32, baseDmg: 8.0, knockX: 115, knockY: -175, hitstun: 0.42, hitstop: 0.07, cancelInto: ['atk3'], label: '強' },
+            atk3:    { dur: 0.88, startup: 0.54, baseDmg: 12,  knockX: 85,  knockY: -105, hitstun: 0.42, hitstop: 0.07, cancelInto: [], label: '必殺' },
+            airAtk1: { dur: 0.38, startup: 0.10, baseDmg: 4.0, knockX: 4,   knockY: 0,    hitstun: 0.30, hitstop: 0.03, cancelInto: ['airAtk2', 'atk1', 'atk2', 'atk3'], label: '空弱' },
+            airAtk2: { dur: 0.58, startup: 0.24, baseDmg: 7.5, knockX: 105, knockY: -150, hitstun: 0.40, hitstop: 0.06, cancelInto: [], label: '空強' }
+        };
+
+        function attachCombatFields(f, groundY = 310) {
+            f.groundY = groundY;
+            f.vy = 0;
+            f.vx = 0;
+            f.isGrounded = true;
+            f.hitstunTimer = 0;
+            f.hitstopTimer = 0;
+            f.comboCount = 0;
+            f.comboResetTimer = 0;
+            f.moveDur = 0.36;
+            f.moveStartup = 0.12;
+            f.moveCancelInto = [];
+        }
+
+        const BATTLE_OPPONENTS = [
+            { name: 'スライム王', style: 'slimeKing', color: '#38bdf8', accent: '#facc15', hp: 110, speed: 120, aiCd: 1.25, dmgScale: 0.9 },
+            { name: 'ニャンコ剣士', style: 'catKnight', color: '#f97316', accent: '#fef08a', hp: 135, speed: 165, aiCd: 1.05, dmgScale: 1.05 },
+            { name: 'ガマガエル武者', style: 'frogSamurai', color: '#4ade80', accent: '#fde047', hp: 165, speed: 145, aiCd: 1.0, dmgScale: 1.2 },
+            { name: 'キングロボ', style: 'kingRobo', color: '#64748b', accent: '#38bdf8', hp: 205, speed: 135, aiCd: 0.92, dmgScale: 1.38 },
+            { name: 'マグマゴーレム', style: 'magmaGolem', color: '#f97316', accent: '#fde047', hp: 260, speed: 115, aiCd: 0.85, dmgScale: 1.62 },
+            { name: 'ダークドラゴン', style: 'darkDragon', color: '#a855f7', accent: '#f43f5e', hp: 330, speed: 175, aiCd: 0.72, dmgScale: 1.95 }
+        ];
+
+        const JOURNEY_STAGES = [
+            { label: 'STAGE 1 / 13：草原の入り口', bossName: 'スライム王', style: 'slimeKing', color: '#38bdf8', accent: '#facc15', bossHp: 120, speed: 125, aiCd: 1.2, dmgScale: 0.95, bgTop: '#0f172a', bgBot: '#14532d', ground: '#166534' },
+            { label: 'STAGE 2 / 13：猫又の竹林', bossName: 'ニャンコ剣士', style: 'catKnight', color: '#f97316', accent: '#fef08a', bossHp: 155, speed: 175, aiCd: 1.02, dmgScale: 1.15, bgTop: '#1e1b4b', bgBot: '#3f6212', ground: '#365314' },
+            { label: 'STAGE 3 / 13：泥沼の道場', bossName: 'ガマガエル武者', style: 'frogSamurai', color: '#4ade80', accent: '#fde047', bossHp: 195, speed: 155, aiCd: 0.96, dmgScale: 1.32, bgTop: '#042f2e', bgBot: '#115e59', ground: '#134e4a' },
+            { label: 'STAGE 4 / 13：鉄くず工場', bossName: 'キングロボ', style: 'kingRobo', color: '#64748b', accent: '#38bdf8', bossHp: 240, speed: 145, aiCd: 0.9, dmgScale: 1.5, bgTop: '#0f172a', bgBot: '#334155', ground: '#1e293b' },
+            { label: 'STAGE 5 / 13：ハロウィン墓地', bossName: 'カボチャ魔導士', style: 'pumpkinMage', color: '#ea580c', accent: '#facc15', bossHp: 290, speed: 165, aiCd: 0.84, dmgScale: 1.68, bgTop: '#1a0526', bgBot: '#4c1d95', ground: '#2e1065' },
+            { label: 'STAGE 6 / 13：骨の回廊', bossName: '骨スカルトルーパー', style: 'skullTrooper', color: '#e2e8f0', accent: '#38bdf8', bossHp: 345, speed: 195, aiCd: 0.78, dmgScale: 1.88, bgTop: '#09090b', bgBot: '#27272a', ground: '#18181b' },
+            { label: 'STAGE 7 / 13：霧の屋根裏', bossName: 'ニンジャカラス', style: 'crowNinja', color: '#334155', accent: '#ef4444', bossHp: 405, speed: 225, aiCd: 0.72, dmgScale: 2.08, bgTop: '#0f172a', bgBot: '#475569', ground: '#1e293b' },
+            { label: 'STAGE 8 / 13：深海クラゲ洞', bossName: 'クラゲクイーン', style: 'jellyQueen', color: '#22d3ee', accent: '#f472b6', bossHp: 470, speed: 185, aiCd: 0.68, dmgScale: 2.28, bgTop: '#082f49', bgBot: '#155e75', ground: '#0c4a6e' },
+            { label: 'STAGE 9 / 13：荒野のガンマン砦', bossName: 'サボテンガンナー', style: 'cactusGunner', color: '#22c55e', accent: '#facc15', bossHp: 540, speed: 205, aiCd: 0.64, dmgScale: 2.5, bgTop: '#451a03', bgBot: '#b45309', ground: '#78350f' },
+            { label: 'STAGE 10 / 13：溶岩の火口', bossName: 'マグマゴーレム', style: 'magmaGolem', color: '#f97316', accent: '#fde047', bossHp: 625, speed: 165, aiCd: 0.6, dmgScale: 2.75, bgTop: '#2a0606', bgBot: '#991b1b', ground: '#450a0a' },
+            { label: 'STAGE 11 / 13：雷鳴の鬼ヶ島', bossName: '鉄球オニ', style: 'ironOni', color: '#dc2626', accent: '#facc15', bossHp: 720, speed: 195, aiCd: 0.56, dmgScale: 3.05, bgTop: '#171717', bgBot: '#7f1d1d', ground: '#262626' },
+            { label: 'STAGE 12 / 13：奈落の空域', bossName: 'ダークドラゴン', style: 'darkDragon', color: '#a855f7', accent: '#f43f5e', bossHp: 840, speed: 235, aiCd: 0.5, dmgScale: 3.4, bgTop: '#090014', bgBot: '#581c87', ground: '#2e1065' },
+            { label: 'STAGE 13 / 13：白紙の終焉', bossName: '落書き神オメガ', style: 'doodleGod', color: '#38bdf8', accent: '#f43f5e', bossHp: 1050, speed: 265, aiCd: 0.42, dmgScale: 3.9, bgTop: '#020617', bgBot: '#312e81', ground: '#0f172a' }
+        ];
+
+        function getEnemyBodyScale(style) {
+            if (style === 'slimeKing')    return { sx: 1.05, sy: 0.72 };
+            if (style === 'magmaGolem')   return { sx: 1.28, sy: 1.12 };
+            if (style === 'darkDragon')   return { sx: 1.18, sy: 1.18 };
+            if (style === 'catKnight')    return { sx: 0.82, sy: 0.90 };
+            if (style === 'frogSamurai')  return { sx: 1.12, sy: 0.80 };
+            if (style === 'kingRobo')     return { sx: 0.96, sy: 1.24 };
+            if (style === 'pumpkinMage')  return { sx: 0.98, sy: 1.02 };
+            if (style === 'skullTrooper') return { sx: 0.86, sy: 1.08 };
+            if (style === 'crowNinja')    return { sx: 0.90, sy: 0.94 };
+            if (style === 'jellyQueen')   return { sx: 1.02, sy: 1.16 };
+            if (style === 'cactusGunner') return { sx: 0.94, sy: 1.04 };
+            if (style === 'ironOni')      return { sx: 1.32, sy: 1.16 };
+            if (style === 'doodleGod')    return { sx: 1.36, sy: 1.32 };
+            return { sx: 1.0, sy: 1.0 };
+        }
+
+        function sketchPath(ctx, points, close = false, wobble = 2.6) {
+            ctx.beginPath();
+            points.forEach((pt, idx) => {
+                const jx = (Math.random() - 0.5) * wobble;
+                const jy = (Math.random() - 0.5) * wobble;
+                if (idx === 0) ctx.moveTo(pt[0] + jx, pt[1] + jy);
+                else ctx.lineTo(pt[0] + jx, pt[1] + jy);
+            });
+            if (close) ctx.closePath();
+        }
+
+        function sketchStroke(ctx, x1, y1, x2, y2, color, width) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            const mx = (x1 + x2) / 2 + (Math.random() - 0.5) * 6;
+            const my = (y1 + y2) / 2 + (Math.random() - 0.5) * 6;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.quadraticCurveTo(mx, my, x2, y2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function sketchCircle(ctx, cx, cy, r, fill, stroke, lw = 4) {
+            ctx.save();
+            ctx.fillStyle = fill;
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = lw;
+            ctx.beginPath();
+            const steps = 16;
+            for (let i = 0; i <= steps; i++) {
+                const a = (i / steps) * Math.PI * 2;
+                const rr = r + (Math.random() - 0.5) * 4.5;
+                const x = cx + Math.cos(a) * rr;
+                const y = cy + Math.sin(a) * rr;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function sketchBox(ctx, x, y, w, h, fill, stroke, lw = 4) {
+            ctx.save();
+            ctx.fillStyle = fill;
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = lw;
+            ctx.lineJoin = 'round';
+            sketchPath(ctx, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true, 4.5);
+            ctx.fill();
+            ctx.stroke();
+            ctx.lineWidth = 2;
+            ctx.globalAlpha = 0.35;
+            sketchPath(ctx, [[x + 2, y + 2], [x + w - 2, y + 2], [x + w - 2, y + h - 2], [x + 2, y + h - 2]], true, 5);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function createEnemySkeleton(style) {
+            const j = cloneJoints(DEFAULT_JOINTS);
+            if (style === 'slimeKing') {
+                j.hip = { x: 180, y: 235 }; j.neck = { x: 180, y: 155 }; j.head = { x: 180, y: 108 };
+                j.rHand = { x: 256, y: 165 }; j.lHand = { x: 104, y: 165 };
+            } else if (style === 'magmaGolem' || style === 'ironOni') {
+                j.hip = { x: 180, y: 222 }; j.neck = { x: 180, y: 118 }; j.head = { x: 180, y: 76 };
+                j.rHand = { x: 274, y: 186 }; j.lHand = { x: 92, y: 182 };
+                j.rFoot = { x: 218, y: 310 }; j.lFoot = { x: 142, y: 310 };
+            } else if (style === 'darkDragon' || style === 'crowNinja') {
+                j.hip = { x: 174, y: 212 }; j.neck = { x: 178, y: 124 }; j.head = { x: 192, y: 84 };
+                j.wingEnd = { x: 82, y: 105 }; j.tailEnd = { x: 82, y: 236 };
+            } else if (style === 'frogSamurai') {
+                j.hip = { x: 176, y: 238 }; j.neck = { x: 180, y: 162 }; j.head = { x: 184, y: 112 };
+                j.rFoot = { x: 226, y: 306 }; j.lFoot = { x: 136, y: 306 };
+            } else if (style === 'pumpkinMage') {
+                j.hip = { x: 180, y: 218 }; j.neck = { x: 180, y: 126 }; j.head = { x: 180, y: 82 };
+                j.rHand = { x: 286, y: 114 }; j.lHand = { x: 104, y: 166 };
+            } else if (style === 'jellyQueen') {
+                j.hip = { x: 180, y: 204 }; j.neck = { x: 180, y: 118 }; j.head = { x: 180, y: 78 };
+                j.rHand = { x: 266, y: 194 }; j.lHand = { x: 94, y: 194 }; j.mFoot = { x: 180, y: 320 };
+            } else if (style === 'doodleGod') {
+                j.hip = { x: 180, y: 212 }; j.neck = { x: 180, y: 116 }; j.head = { x: 180, y: 70 };
+                j.wingEnd = { x: 74, y: 104 }; j.rHand = { x: 286, y: 164 }; j.lHand = { x: 74, y: 164 };
+                j.mFoot = { x: 180, y: 324 };
+            }
+            return j;
+        }
+
+        function createEnemySprites(style, mainColor, accentColor) {
+            const out = {};
+            const ink = '#1e293b';
+            const mk = (id, fn) => {
+                const c = document.createElement('canvas');
+                c.width = 360; c.height = 360;
+                const ctx = c.getContext('2d');
+                ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                fn(ctx);
+                out[id] = c;
+            };
+
+            if (style === 'slimeKing') {
+                mk('torso', ctx => {
+                    sketchCircle(ctx, 180, 185, 58, mainColor, '#0c4a6e', 5);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath(); ctx.arc(165, 178, 6, 0, Math.PI * 2); ctx.arc(198, 178, 6, 0, Math.PI * 2); ctx.fill();
+                    sketchStroke(ctx, 172, 198, 190, 196, '#0f172a', 4);
+                });
+                mk('head', ctx => {
+                    ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#713f12'; ctx.lineWidth = 4;
+                    sketchPath(ctx, [[148, 128], [156, 86], [174, 108], [182, 82], [192, 108], [208, 86], [214, 128]], true, 3);
+                    ctx.fill(); ctx.stroke();
+                });
+                mk('rArm', ctx => { sketchStroke(ctx, 224, 175, 258, 162, '#0c4a6e', 24); sketchStroke(ctx, 224, 175, 258, 162, mainColor, 15); });
+                mk('lArm', ctx => { sketchStroke(ctx, 136, 175, 102, 162, '#0c4a6e', 24); sketchStroke(ctx, 136, 175, 102, 162, mainColor, 15); });
+            } else if (style === 'magmaGolem') {
+                mk('torso', ctx => {
+                    sketchBox(ctx, 132, 114, 96, 108, '#44403c', mainColor, 5);
+                    sketchStroke(ctx, 148, 145, 212, 180, mainColor, 4);
+                });
+                mk('head', ctx => {
+                    sketchBox(ctx, 150, 62, 60, 50, '#57534e', ink, 4);
+                    ctx.fillStyle = accentColor;
+                    ctx.fillRect(162, 80, 12, 9); ctx.fillRect(186, 80, 12, 9);
+                });
+                mk('rArm', ctx => { sketchStroke(ctx, 222, 132, 268, 188, ink, 30); sketchStroke(ctx, 222, 132, 268, 188, mainColor, 20); });
+                mk('lArm', ctx => { sketchStroke(ctx, 138, 132, 96, 188, ink, 28); sketchStroke(ctx, 138, 132, 96, 188, '#78716c', 18); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 205, 218, 215, 306, ink, 28); sketchStroke(ctx, 205, 218, 215, 306, '#57534e', 18); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 155, 218, 145, 306, ink, 28); sketchStroke(ctx, 155, 218, 145, 306, '#57534e', 18); });
+            } else if (style === 'darkDragon') {
+                mk('wing', ctx => {
+                    ctx.fillStyle = '#581c87'; ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 4;
+                    sketchPath(ctx, [[172, 132], [68, 68], [100, 118], [84, 156], [158, 154]], true, 4);
+                    ctx.fill(); ctx.stroke();
+                });
+                mk('tail', ctx => { sketchStroke(ctx, 162, 210, 82, 240, ink, 24); sketchStroke(ctx, 162, 210, 82, 240, mainColor, 14); });
+                mk('torso', ctx => { sketchBox(ctx, 144, 118, 72, 94, '#3b0764', mainColor, 5); });
+                mk('head', ctx => {
+                    ctx.fillStyle = mainColor; ctx.strokeStyle = accentColor; ctx.lineWidth = 4;
+                    sketchPath(ctx, [[150, 110], [160, 56], [176, 76], [220, 82], [202, 114]], true, 3.5);
+                    ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#fde047';
+                    ctx.beginPath(); ctx.arc(184, 86, 6, 0, Math.PI * 2); ctx.fill();
+                });
+                mk('rArm', ctx => { sketchStroke(ctx, 206, 138, 256, 174, ink, 22); sketchStroke(ctx, 206, 138, 256, 174, accentColor, 12); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 195, 210, 214, 302, ink, 24); sketchStroke(ctx, 195, 210, 214, 302, '#581c87', 14); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 165, 210, 146, 302, ink, 24); sketchStroke(ctx, 165, 210, 146, 302, '#581c87', 14); });
+            } else if (style === 'catKnight') {
+                mk('tail', ctx => { sketchStroke(ctx, 152, 210, 96, 226, ink, 16); sketchStroke(ctx, 152, 210, 96, 226, mainColor, 10); });
+                mk('torso', ctx => { sketchBox(ctx, 146, 122, 68, 92, mainColor, ink, 4); });
+                mk('head', ctx => {
+                    sketchCircle(ctx, 180, 82, 36, accentColor, ink, 4);
+                    ctx.fillStyle = mainColor; ctx.strokeStyle = ink; ctx.lineWidth = 3;
+                    sketchPath(ctx, [[150, 62], [156, 34], [174, 52]], true, 2); ctx.fill(); ctx.stroke();
+                    sketchPath(ctx, [[188, 52], [204, 34], [210, 62]], true, 2); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = ink; ctx.fillRect(166, 76, 7, 7); ctx.fillRect(190, 76, 7, 7);
+                });
+                mk('rArm', ctx => {
+                    sketchStroke(ctx, 206, 138, 250, 164, ink, 18); sketchStroke(ctx, 206, 138, 250, 164, accentColor, 11);
+                    sketchStroke(ctx, 248, 164, 286, 112, '#cbd5e1', 8);
+                    sketchStroke(ctx, 236, 152, 260, 168, '#78350f', 7);
+                });
+                mk('lArm', ctx => { sketchStroke(ctx, 154, 138, 112, 166, ink, 18); sketchStroke(ctx, 154, 138, 112, 166, accentColor, 11); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 194, 210, 212, 304, ink, 20); sketchStroke(ctx, 194, 210, 212, 304, mainColor, 12); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 166, 210, 148, 304, ink, 20); sketchStroke(ctx, 166, 210, 148, 304, mainColor, 12); });
+            } else if (style === 'frogSamurai') {
+                mk('torso', ctx => { sketchBox(ctx, 140, 124, 80, 92, '#15803d', ink, 4); });
+                mk('head', ctx => {
+                    sketchCircle(ctx, 180, 90, 38, mainColor, ink, 4);
+                    sketchCircle(ctx, 162, 58, 13, '#ffffff', ink, 3);
+                    sketchCircle(ctx, 198, 58, 13, '#ffffff', ink, 3);
+                    ctx.fillStyle = ink;
+                    ctx.beginPath(); ctx.arc(162, 58, 5, 0, Math.PI * 2); ctx.arc(198, 58, 5, 0, Math.PI * 2); ctx.fill();
+                });
+                mk('rArm', ctx => { sketchStroke(ctx, 212, 138, 260, 166, ink, 20); sketchStroke(ctx, 212, 138, 260, 166, mainColor, 12); });
+                mk('lArm', ctx => { sketchStroke(ctx, 148, 138, 102, 166, ink, 20); sketchStroke(ctx, 148, 138, 102, 166, mainColor, 12); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 198, 212, 224, 302, ink, 22); sketchStroke(ctx, 198, 212, 224, 302, '#166534', 14); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 162, 212, 136, 302, ink, 22); sketchStroke(ctx, 162, 212, 136, 302, '#166534', 14); });
+            } else if (style === 'pumpkinMage') {
+                mk('torso', ctx => {
+                    ctx.fillStyle = '#581c87'; ctx.strokeStyle = ink; ctx.lineWidth = 4;
+                    sketchPath(ctx, [[150, 124], [210, 124], [228, 232], [180, 218], [132, 232]], true, 4);
+                    ctx.fill(); ctx.stroke();
+                });
+                mk('head', ctx => {
+                    sketchCircle(ctx, 180, 92, 36, mainColor, ink, 4);
+                    ctx.fillStyle = accentColor;
+                    sketchPath(ctx, [[160, 86], [174, 80], [170, 94]], true, 2); ctx.fill();
+                    sketchPath(ctx, [[200, 86], [186, 80], [190, 94]], true, 2); ctx.fill();
+                    ctx.fillStyle = '#3b0764'; ctx.strokeStyle = ink; ctx.lineWidth = 4;
+                    sketchPath(ctx, [[132, 66], [180, 14], [228, 66]], true, 3); ctx.fill(); ctx.stroke();
+                });
+                mk('rArm', ctx => {
+                    sketchStroke(ctx, 206, 140, 258, 162, ink, 16);
+                    sketchStroke(ctx, 256, 162, 290, 102, '#78350f', 8);
+                    sketchCircle(ctx, 292, 96, 12, accentColor, ink, 3);
+                });
+                mk('lArm', ctx => { sketchStroke(ctx, 154, 140, 106, 166, ink, 16); sketchStroke(ctx, 154, 140, 106, 166, '#7e22ce', 10); });
+            } else if (style === 'skullTrooper') {
+                mk('torso', ctx => {
+                    sketchStroke(ctx, 180, 120, 180, 212, mainColor, 14);
+                    sketchStroke(ctx, 154, 140, 206, 140, mainColor, 10);
+                    sketchStroke(ctx, 158, 162, 202, 162, mainColor, 9);
+                    sketchStroke(ctx, 162, 184, 198, 184, mainColor, 9);
+                });
+                mk('head', ctx => {
+                    sketchCircle(ctx, 180, 78, 34, mainColor, ink, 4);
+                    sketchCircle(ctx, 168, 76, 8, accentColor, ink, 2);
+                    sketchCircle(ctx, 192, 76, 8, accentColor, ink, 2);
+                    sketchStroke(ctx, 168, 100, 192, 100, ink, 4);
+                });
+                mk('rArm', ctx => { sketchStroke(ctx, 200, 134, 256, 168, ink, 14); sketchStroke(ctx, 200, 134, 256, 168, mainColor, 8); });
+                mk('lArm', ctx => { sketchStroke(ctx, 160, 134, 106, 168, ink, 14); sketchStroke(ctx, 160, 134, 106, 168, mainColor, 8); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 192, 210, 212, 308, ink, 14); sketchStroke(ctx, 192, 210, 212, 308, mainColor, 8); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 168, 210, 148, 308, ink, 14); sketchStroke(ctx, 168, 210, 148, 308, mainColor, 8); });
+            } else if (style === 'crowNinja') {
+                mk('wing', ctx => {
+                    ctx.fillStyle = '#0f172a'; ctx.strokeStyle = accentColor; ctx.lineWidth = 3;
+                    sketchPath(ctx, [[170, 130], [72, 74], [94, 126], [80, 162], [156, 152]], true, 4);
+                    ctx.fill(); ctx.stroke();
+                });
+                mk('tail', ctx => { sketchStroke(ctx, 160, 128, 88, 156, accentColor, 14); });
+                mk('torso', ctx => { sketchBox(ctx, 152, 122, 56, 86, mainColor, ink, 4); });
+                mk('head', ctx => {
+                    sketchCircle(ctx, 180, 82, 30, '#0f172a', ink, 4);
+                    ctx.fillStyle = '#facc15';
+                    sketchPath(ctx, [[204, 78], [238, 86], [204, 96]], true, 2); ctx.fill();
+                    ctx.fillStyle = accentColor; ctx.fillRect(184, 72, 10, 6);
+                });
+                mk('rArm', ctx => {
+                    sketchStroke(ctx, 200, 138, 250, 164, ink, 16);
+                    sketchStroke(ctx, 248, 164, 294, 152, '#cbd5e1', 7);
+                });
+                mk('lArm', ctx => { sketchStroke(ctx, 160, 138, 114, 164, ink, 16); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 192, 208, 212, 304, ink, 16); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 168, 208, 148, 304, ink, 16); });
+            } else if (style === 'jellyQueen') {
+                mk('head', ctx => {
+                    ctx.fillStyle = mainColor; ctx.strokeStyle = accentColor; ctx.lineWidth = 4;
+                    sketchPath(ctx, [[122, 118], [134, 58], [180, 38], [226, 58], [238, 118]], true, 4);
+                    ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath(); ctx.arc(166, 92, 5, 0, Math.PI * 2); ctx.arc(194, 92, 5, 0, Math.PI * 2); ctx.fill();
+                });
+                mk('torso', ctx => { sketchBox(ctx, 154, 118, 52, 86, '#0891b2', accentColor, 4); });
+                mk('rArm', ctx => { sketchStroke(ctx, 206, 130, 266, 194, accentColor, 14); });
+                mk('lArm', ctx => { sketchStroke(ctx, 154, 130, 94, 194, accentColor, 14); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 196, 204, 224, 312, mainColor, 12); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 164, 204, 136, 312, mainColor, 12); });
+                mk('mLeg', ctx => { sketchStroke(ctx, 180, 204, 180, 320, accentColor, 11); });
+            } else if (style === 'cactusGunner') {
+                mk('torso', ctx => {
+                    sketchBox(ctx, 146, 112, 68, 108, mainColor, ink, 4);
+                    sketchStroke(ctx, 146, 140, 132, 134, accentColor, 4);
+                    sketchStroke(ctx, 214, 160, 228, 154, accentColor, 4);
+                });
+                mk('head', ctx => {
+                    sketchCircle(ctx, 180, 82, 34, mainColor, ink, 4);
+                    ctx.fillStyle = '#78350f'; ctx.strokeStyle = ink; ctx.lineWidth = 3;
+                    sketchBox(ctx, 140, 48, 80, 16, '#78350f', ink, 3);
+                    sketchBox(ctx, 158, 26, 44, 24, '#92400e', ink, 3);
+                    ctx.fillStyle = ink; ctx.fillRect(166, 78, 6, 8); ctx.fillRect(188, 78, 6, 8);
+                });
+                mk('rArm', ctx => {
+                    sketchStroke(ctx, 210, 136, 256, 150, mainColor, 20);
+                    sketchBox(ctx, 252, 136, 34, 14, '#334155', ink, 3);
+                });
+                mk('lArm', ctx => {
+                    sketchStroke(ctx, 150, 136, 104, 150, mainColor, 20);
+                    sketchBox(ctx, 74, 136, 34, 14, '#334155', ink, 3);
+                });
+                mk('rLeg', ctx => { sketchStroke(ctx, 194, 216, 210, 306, '#365314', 22); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 166, 216, 150, 306, '#365314', 22); });
+            } else if (style === 'ironOni') {
+                mk('torso', ctx => {
+                    sketchBox(ctx, 128, 112, 104, 112, mainColor, ink, 5);
+                    ctx.fillStyle = accentColor; ctx.fillRect(130, 190, 100, 22);
+                });
+                mk('head', ctx => {
+                    sketchCircle(ctx, 180, 78, 40, mainColor, ink, 5);
+                    ctx.fillStyle = accentColor; ctx.strokeStyle = ink; ctx.lineWidth = 3;
+                    sketchPath(ctx, [[152, 48], [142, 16], [166, 42]], true, 2); ctx.fill(); ctx.stroke();
+                    sketchPath(ctx, [[208, 48], [218, 16], [194, 42]], true, 2); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#0f172a'; ctx.fillRect(162, 70, 12, 8); ctx.fillRect(186, 70, 12, 8);
+                });
+                mk('rArm', ctx => {
+                    sketchStroke(ctx, 224, 132, 268, 178, ink, 28);
+                    sketchStroke(ctx, 224, 132, 268, 178, mainColor, 18);
+                    sketchCircle(ctx, 286, 196, 24, '#334155', ink, 4);
+                });
+                mk('lArm', ctx => { sketchStroke(ctx, 136, 132, 94, 178, ink, 28); sketchStroke(ctx, 136, 132, 94, 178, mainColor, 18); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 204, 220, 220, 308, ink, 28); sketchStroke(ctx, 204, 220, 220, 308, '#7f1d1d', 18); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 156, 220, 140, 308, ink, 28); sketchStroke(ctx, 156, 220, 140, 308, '#7f1d1d', 18); });
+            } else if (style === 'doodleGod') {
+                mk('wing', ctx => {
+                    ctx.fillStyle = '#4c1d95'; ctx.strokeStyle = accentColor; ctx.lineWidth = 4;
+                    sketchPath(ctx, [[180, 126], [56, 48], [94, 118], [62, 166], [160, 156]], true, 5); ctx.fill(); ctx.stroke();
+                    sketchPath(ctx, [[180, 126], [304, 48], [266, 118], [298, 166], [200, 156]], true, 5); ctx.fill(); ctx.stroke();
+                });
+                mk('tail', ctx => { sketchStroke(ctx, 180, 210, 82, 260, accentColor, 18); });
+                mk('torso', ctx => {
+                    sketchBox(ctx, 142, 108, 76, 108, '#09090b', mainColor, 5);
+                    sketchCircle(ctx, 180, 160, 18, accentColor, '#ffffff', 3);
+                });
+                mk('head', ctx => {
+                    sketchCircle(ctx, 180, 70, 38, '#09090b', accentColor, 5);
+                    sketchCircle(ctx, 180, 70, 14, mainColor, '#ffffff', 3);
+                    sketchCircle(ctx, 180, 70, 5, '#ffffff', '#000000', 1);
+                });
+                mk('rArm', ctx => { sketchStroke(ctx, 214, 128, 286, 164, mainColor, 20); sketchStroke(ctx, 214, 128, 286, 164, '#ffffff', 8); });
+                mk('lArm', ctx => { sketchStroke(ctx, 146, 128, 74, 164, accentColor, 20); sketchStroke(ctx, 146, 128, 74, 164, '#ffffff', 8); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 200, 212, 224, 314, mainColor, 18); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 160, 212, 136, 314, accentColor, 18); });
+                mk('mLeg', ctx => { sketchStroke(ctx, 180, 212, 180, 326, '#ffffff', 14); });
+            } else {
+                mk('torso', ctx => {
+                    sketchBox(ctx, 138, 114, 84, 106, mainColor, ink, 5);
+                    ctx.fillStyle = accentColor; ctx.fillRect(162, 142, 36, 22);
+                });
+                mk('head', ctx => {
+                    sketchBox(ctx, 152, 60, 56, 48, '#94a3b8', ink, 4);
+                    sketchStroke(ctx, 180, 60, 180, 32, ink, 4);
+                    sketchCircle(ctx, 180, 28, 7, '#ef4444', ink, 2);
+                    ctx.fillStyle = accentColor; ctx.fillRect(162, 76, 36, 10);
+                });
+                mk('rArm', ctx => { sketchStroke(ctx, 218, 132, 264, 174, ink, 24); sketchStroke(ctx, 218, 132, 264, 174, '#94a3b8', 15); });
+                mk('lArm', ctx => { sketchStroke(ctx, 142, 132, 96, 174, ink, 24); sketchStroke(ctx, 142, 132, 96, 174, '#94a3b8', 15); });
+                mk('rLeg', ctx => { sketchStroke(ctx, 200, 218, 210, 306, ink, 26); sketchStroke(ctx, 200, 218, 210, 306, '#475569', 16); });
+                mk('lLeg', ctx => { sketchStroke(ctx, 160, 218, 150, 306, ink, 26); sketchStroke(ctx, 160, 218, 150, 306, '#475569', 16); });
+            }
+            return out;
+        }
+
+        function createEnemyAnims(style, refJoints = DEFAULT_JOINTS) {
+            const p = (offsets) => {
+                const pose = cloneJoints(refJoints);
+                for (const k in offsets) {
+                    if (!pose[k] || !refJoints[k]) continue;
+                    pose[k].x = Math.max(12, Math.min(348, refJoints[k].x + offsets[k].dx));
+                    pose[k].y = Math.max(12, Math.min(348, refJoints[k].y + offsets[k].dy));
+                }
+                return pose;
+            };
+            if (style === 'slimeKing') {
+                return {
+                    idle: [p({ hip: { dx: 0, dy: 8 }, neck: { dx: 0, dy: 10 } }), p({ hip: { dx: 0, dy: -6 }, neck: { dx: 0, dy: -8 } })],
+                    atk1: [p({ hip: { dx: 0, dy: 18 }, neck: { dx: 0, dy: 20 } }), p({ hip: { dx: 14, dy: -28 }, neck: { dx: 18, dy: -26 } })],
+                    atk2: [p({ rHand: { dx: -16, dy: -6 }, lHand: { dx: 16, dy: -6 } }), p({ rHand: { dx: 38, dy: -8 }, lHand: { dx: -24, dy: 12 } })],
+                    atk3: [p({ hip: { dx: -14, dy: 22 } }), p({ hip: { dx: 28, dy: -20 }, head: { dx: 24, dy: -14 } })]
+                };
+            }
+            if (style === 'magmaGolem') {
+                return {
+                    idle: [p({ rHand: { dx: 4, dy: 6 }, lHand: { dx: -4, dy: 6 } }), p({ rHand: { dx: 0, dy: -6 }, lHand: { dx: 0, dy: -6 } })],
+                    atk1: [p({ rHand: { dx: -22, dy: -30 } }), p({ rHand: { dx: 48, dy: 24 } })],
+                    atk2: [p({ lHand: { dx: -22, dy: -30 } }), p({ lHand: { dx: 48, dy: 24 } })],
+                    atk3: [p({ rHand: { dx: 0, dy: -38 }, lHand: { dx: 0, dy: -38 } }), p({ rHand: { dx: 36, dy: 34 }, lHand: { dx: 26, dy: 34 } })]
+                };
+            }
+            if (style === 'darkDragon') {
+                return {
+                    idle: [p({ wingEnd: { dx: -12, dy: -18 }, tailEnd: { dx: 0, dy: 8 } }), p({ wingEnd: { dx: 4, dy: 12 }, tailEnd: { dx: 0, dy: -8 } })],
+                    atk1: [p({ head: { dx: -16, dy: -10 }, wingEnd: { dx: -20, dy: -24 } }), p({ head: { dx: 40, dy: 8 } })],
+                    atk2: [p({ wingEnd: { dx: -26, dy: -34 } }), p({ wingEnd: { dx: 36, dy: 16 }, tailEnd: { dx: 30, dy: -14 } })],
+                    atk3: [p({ hip: { dx: -14, dy: 10 }, head: { dx: -12, dy: -18 } }), p({ hip: { dx: 20, dy: -12 }, head: { dx: 44, dy: -4 } })]
+                };
+            }
+            if (style === 'catKnight') {
+                return {
+                    idle: [p({ tailEnd: { dx: -6, dy: -10 } }), p({ tailEnd: { dx: 6, dy: 8 } })],
+                    atk1: [p({ rHand: { dx: -26, dy: 16 }, hip: { dx: -8, dy: 6 } }), p({ rHand: { dx: 52, dy: -22 }, hip: { dx: 12, dy: -4 } })],
+                    atk2: [p({ rHand: { dx: -10, dy: -32 }, tailEnd: { dx: -16, dy: 10 } }), p({ rHand: { dx: 46, dy: 24 }, tailEnd: { dx: 24, dy: -8 } })],
+                    atk3: [p({ hip: { dx: -16, dy: 14 }, rHand: { dx: -28, dy: 0 } }), p({ hip: { dx: 28, dy: -14 }, rHand: { dx: 58, dy: -18 } })]
+                };
+            }
+            if (style === 'frogSamurai') {
+                return {
+                    idle: [
+                        p({ hip: { dx: 0, dy: 20 }, neck: { dx: 0, dy: 18 }, head: { dx: 0, dy: 16 }, rHand: { dx: 18, dy: 16 }, lHand: { dx: -18, dy: 16 } }),
+                        p({ hip: { dx: 0, dy: 8 }, neck: { dx: 0, dy: 6 }, head: { dx: 0, dy: 4 },  rHand: { dx: 12, dy: 12 }, lHand: { dx: -12, dy: 12 } })
+                    ],
+                    atk1: [
+                        p({ hip: { dx: -8, dy: 24 }, neck: { dx: -6, dy: 22 }, head: { dx: -4, dy: 20 } }),
+                        p({ hip: { dx: 18, dy: -44 }, neck: { dx: 24, dy: -42 }, head: { dx: 34, dy: -36 }, rFoot: { dx: 44, dy: -18 }, lFoot: { dx: -28, dy: -16 } })
+                    ],
+                    atk2: [
+                        p({ hip: { dx: -14, dy: 16 }, neck: { dx: -18, dy: 14 }, head: { dx: -24, dy: 10 } }),
+                        p({ hip: { dx: 28, dy: 10 }, neck: { dx: 38, dy: 8 }, head: { dx: 60, dy: 6 }, rHand: { dx: 52, dy: 18 }, lHand: { dx: 46, dy: 18 } })
+                    ],
+                    atk3: [
+                        p({ hip: { dx: -12, dy: 26 }, neck: { dx: -12, dy: 24 }, head: { dx: -10, dy: 22 } }),
+                        p({ hip: { dx: 30, dy: -52 }, neck: { dx: 30, dy: -48 }, head: { dx: 32, dy: -44 }, rFoot: { dx: 50, dy: -28 }, lFoot: { dx: 40, dy: -28 } })
+                    ]
+                };
+            }
+            if (style === 'pumpkinMage') {
+                return {
+                    idle: [p({ hip: { dx: 0, dy: -10 }, neck: { dx: 0, dy: -10 }, head: { dx: -4, dy: -12 } }), p({ hip: { dx: 0, dy: 8 }, neck: { dx: 0, dy: 8 }, head: { dx: 4, dy: 10 } })],
+                    atk1: [p({ rHand: { dx: -24, dy: -28 }, head: { dx: -8, dy: -6 } }), p({ rHand: { dx: 62, dy: 10 }, head: { dx: 12, dy: 0 } })],
+                    atk2: [p({ lHand: { dx: -20, dy: 18 }, rHand: { dx: -18, dy: -18 } }), p({ lHand: { dx: 54, dy: -20 }, rHand: { dx: 48, dy: -26 } })],
+                    atk3: [p({ hip: { dx: -10, dy: -28 }, rHand: { dx: 0, dy: -48 } }), p({ hip: { dx: 24, dy: 16 }, rHand: { dx: 66, dy: 24 }, lHand: { dx: 40, dy: 20 } })]
+                };
+            }
+            if (style === 'skullTrooper') {
+                return {
+                    idle: [p({ head: { dx: -6, dy: 4 }, rHand: { dx: 10, dy: -8 } }), p({ head: { dx: 6, dy: -4 }, lHand: { dx: -10, dy: 8 } })],
+                    atk1: [p({ head: { dx: -18, dy: 12 }, rHand: { dx: -28, dy: 10 } }), p({ head: { dx: 26, dy: -6 }, rHand: { dx: 68, dy: -14 } })],
+                    atk2: [p({ hip: { dx: -16, dy: 14 }, lHand: { dx: -26, dy: -24 } }), p({ hip: { dx: 26, dy: -12 }, lHand: { dx: 62, dy: 16 }, rFoot: { dx: 36, dy: -22 } })],
+                    atk3: [p({ hip: { dx: -20, dy: 22 }, head: { dx: -16, dy: 18 } }), p({ hip: { dx: 38, dy: -18 }, head: { dx: 48, dy: -12 }, rHand: { dx: 70, dy: -20 }, lHand: { dx: 60, dy: -6 } })]
+                };
+            }
+            if (style === 'crowNinja') {
+                return {
+                    idle: [p({ wingEnd: { dx: -16, dy: -20 }, hip: { dx: 0, dy: 6 } }), p({ wingEnd: { dx: 6, dy: 14 }, hip: { dx: 0, dy: -6 } })],
+                    atk1: [p({ rHand: { dx: -30, dy: 18 }, wingEnd: { dx: -24, dy: -24 } }), p({ rHand: { dx: 68, dy: -12 }, wingEnd: { dx: 22, dy: 10 } })],
+                    atk2: [p({ hip: { dx: -18, dy: -32 }, wingEnd: { dx: -30, dy: -36 } }), p({ hip: { dx: 34, dy: 22 }, head: { dx: 36, dy: 18 }, rHand: { dx: 60, dy: 24 } })],
+                    atk3: [p({ hip: { dx: -24, dy: -42 }, rHand: { dx: -32, dy: -28 } }), p({ hip: { dx: 46, dy: 18 }, rHand: { dx: 76, dy: 12 }, rFoot: { dx: 44, dy: -24 } })]
+                };
+            }
+            if (style === 'jellyQueen') {
+                return {
+                    idle: [p({ head: { dx: -8, dy: -10 }, rHand: { dx: 12, dy: 14 }, lHand: { dx: -12, dy: 14 } }), p({ head: { dx: 8, dy: 10 }, rHand: { dx: -10, dy: -8 }, lHand: { dx: 10, dy: -8 } })],
+                    atk1: [p({ rHand: { dx: -28, dy: -22 }, mFoot: { dx: -18, dy: -10 } }), p({ rHand: { dx: 70, dy: 6 }, mFoot: { dx: 38, dy: -18 } })],
+                    atk2: [p({ lHand: { dx: -30, dy: 20 }, head: { dx: -14, dy: -12 } }), p({ lHand: { dx: 68, dy: -18 }, head: { dx: 16, dy: 6 } })],
+                    atk3: [p({ hip: { dx: -12, dy: 16 }, rHand: { dx: -24, dy: -34 }, lHand: { dx: -24, dy: -34 } }), p({ hip: { dx: 26, dy: -16 }, rHand: { dx: 72, dy: 20 }, lHand: { dx: 62, dy: -20 }, mFoot: { dx: 46, dy: -26 } })]
+                };
+            }
+            if (style === 'cactusGunner') {
+                return {
+                    idle: [p({ rHand: { dx: 6, dy: -4 }, lHand: { dx: -6, dy: 4 } }), p({ rHand: { dx: -4, dy: 4 }, lHand: { dx: 4, dy: -4 } })],
+                    atk1: [p({ rHand: { dx: 30, dy: -2 }, head: { dx: -4, dy: 0 } }), p({ rHand: { dx: -18, dy: -26 }, head: { dx: -12, dy: -4 } })],
+                    atk2: [p({ lHand: { dx: 34, dy: -4 }, hip: { dx: -6, dy: 4 } }), p({ lHand: { dx: -22, dy: -24 }, rHand: { dx: 44, dy: -6 } })],
+                    atk3: [p({ hip: { dx: -10, dy: 16 }, rHand: { dx: 18, dy: -12 }, lHand: { dx: 18, dy: -12 } }), p({ hip: { dx: 18, dy: -20 }, rHand: { dx: 58, dy: -16 }, lHand: { dx: 52, dy: -4 } })]
+                };
+            }
+            if (style === 'ironOni') {
+                return {
+                    idle: [p({ rHand: { dx: 6, dy: 12 }, lHand: { dx: -6, dy: 10 } }), p({ rHand: { dx: -6, dy: -8 }, lHand: { dx: 6, dy: -8 } })],
+                    atk1: [p({ rHand: { dx: -32, dy: -38 }, head: { dx: -10, dy: -6 } }), p({ rHand: { dx: 68, dy: 30 }, hip: { dx: 14, dy: 12 } })],
+                    atk2: [p({ lHand: { dx: -28, dy: 18 }, rHand: { dx: -24, dy: 18 } }), p({ lHand: { dx: 64, dy: -24 }, rHand: { dx: 54, dy: -24 } })],
+                    atk3: [p({ hip: { dx: -18, dy: -28 }, rHand: { dx: -20, dy: -52 }, lHand: { dx: -20, dy: -52 } }), p({ hip: { dx: 26, dy: 28 }, rHand: { dx: 66, dy: 38 }, lHand: { dx: 56, dy: 38 } })]
+                };
+            }
+            if (style === 'doodleGod') {
+                return {
+                    idle: [p({ hip: { dx: 0, dy: -18 }, wingEnd: { dx: -24, dy: -28 }, rHand: { dx: 18, dy: -18 }, lHand: { dx: -18, dy: -18 } }), p({ hip: { dx: 0, dy: 8 }, wingEnd: { dx: 18, dy: 18 }, rHand: { dx: -12, dy: 18 }, lHand: { dx: 12, dy: 18 } })],
+                    atk1: [p({ rHand: { dx: -34, dy: -34 }, lHand: { dx: -28, dy: 24 }, wingEnd: { dx: -32, dy: -30 } }), p({ rHand: { dx: 76, dy: -16 }, lHand: { dx: 66, dy: 20 }, head: { dx: 26, dy: -12 } })],
+                    atk2: [p({ hip: { dx: -20, dy: -36 }, head: { dx: -14, dy: -24 }, mFoot: { dx: -20, dy: -18 } }), p({ hip: { dx: 38, dy: 18 }, rFoot: { dx: 58, dy: -20 }, mFoot: { dx: 54, dy: -4 } })],
+                    atk3: [p({ hip: { dx: -16, dy: -44 }, rHand: { dx: -36, dy: -44 }, lHand: { dx: -36, dy: 30 }, wingEnd: { dx: -38, dy: -40 } }), p({ hip: { dx: 42, dy: 12 }, rHand: { dx: 82, dy: -26 }, lHand: { dx: 78, dy: 24 }, head: { dx: 32, dy: -16 }, mFoot: { dx: 60, dy: -10 } })]
+                };
+            }
+            return {
+                idle: [p({ head: { dx: 0, dy: -4 } }), p({ head: { dx: 0, dy: 4 } })],
+                atk1: [p({ rHand: { dx: -10, dy: 0 } }), p({ rHand: { dx: 64, dy: 0 } })],
+                atk2: [p({ lHand: { dx: -12, dy: -20 } }), p({ lHand: { dx: 58, dy: 8 }, rHand: { dx: -20, dy: 0 } })],
+                atk3: [p({ head: { dx: -8, dy: -6 }, hip: { dx: -6, dy: 6 } }), p({ head: { dx: 18, dy: -4 }, rHand: { dx: 60, dy: -8 }, lHand: { dx: 56, dy: -8 } })]
+            };
+        }
+
+        function buildEnemyFighter(cfg, extraScale = 1, customHp = null, customName = null, customDmg = null) {
+            const style = cfg.style || 'slimeKing';
+            const scale = getEnemyBodyScale(style);
+            const skeleton = createEnemySkeleton(style);
+            const sprites = createEnemySprites(style, cfg.color || '#38bdf8', cfg.accent || '#facc15');
+            const anims = createEnemyAnims(style, skeleton);
+            const maxHp = customHp ?? Math.round((cfg.hp ?? cfg.bossHp ?? 120) * extraScale);
+            const fighter = {
+                x: 490,
+                y: 310,
+                hp: maxHp,
+                maxHp,
+                facing: -1,
+                state: 'idle',
+                stateTimer: 0,
+                hitDone: false,
+                aiTimer: cfg.aiCd || 1.0,
+                aiCd: cfg.aiCd || 1.0,
+                speed: cfg.speed || 140,
+                dmgScale: customDmg ?? ((cfg.dmgScale || 1) * extraScale),
+                name: customName ?? cfg.name ?? cfg.bossName ?? '相手',
+                bodyScaleX: scale.sx,
+                bodyScaleY: scale.sy,
+                skeleton,
+                sprites,
+                customAnims: anims,
+                effectColors: { atk1: cfg.color || '#38bdf8', atk2: '#fb923c', atk3: '#f43f5e' }
+            };
+            attachCombatFields(fighter, 310);
+            return fighter;
+        }
+
+        function updateBattleHPUI() {
+            if (!player || !enemy) return;
+            const pHp = Math.max(0, Math.round(player.hp));
+            const pMax = Math.max(1, Number(player.maxHp) || 100);
+            const eHp = Math.max(0, Math.round(enemy.hp));
+            const eMax = Math.max(1, Number(enemy.maxHp) || 100);
+            const pText = document.getElementById('p-hp-text');
+            const pBar = document.getElementById('p-hp-bar');
+            const eName = document.getElementById('e-name');
+            const eText = document.getElementById('e-hp-text');
+            const eBar = document.getElementById('e-hp-bar');
+            if (pText) pText.textContent = `${pHp}/${pMax}`;
+            if (pBar) pBar.style.width = `${Math.max(0, Math.min(100, (pHp / pMax) * 100))}%`;
+            if (eName) eName.textContent = enemy.name;
+            if (eText) eText.textContent = `${eHp}/${eMax}`;
+            if (eBar) eBar.style.width = `${Math.max(0, Math.min(100, (eHp / eMax) * 100))}%`;
+        }
+
+        function startBattleRound() {
+            const cfg = BATTLE_OPPONENTS[(Math.max(1, battleRound) - 1) % BATTLE_OPPONENTS.length];
+            const extra = 1 + Math.floor((Math.max(1, battleRound) - 1) / BATTLE_OPPONENTS.length) * 0.25;
+            const pStats = getPlayerStats();
+            player = {
+                x: 150, y: 310, hp: pStats.maxHp, maxHp: pStats.maxHp, atkScale: pStats.atkScale, speed: pStats.speed,
+                facing: 1, state: 'idle', stateTimer: 0, hitDone: false, sprites: partCanvases,
+                skeleton: baseJoints,
+                bodyScaleX: 1, bodyScaleY: 1, effectColors: { atk1: '#facc15', atk2: '#fb923c', atk3: '#f43f5e' }
+            };
+            attachCombatFields(player, 310);
+            enemy = buildEnemyFighter(cfg, extra, null, `${cfg.name} (Lv.${battleRound})`, null);
+            battleOver = false;
+            battleWon = false;
+            battleRewardGranted = false;
+            const overlay = document.getElementById('battle-overlay');
+            if (overlay) overlay.classList.add('hidden');
+            updateLevelHUD();
+            updateBattleHPUI();
+        }
+
+        function nextBattleRound() {
+            if (battleWon) {
+                battleRound++;
+                saveStageProgress();
+            }
+            startBattleRound();
+        }
+
+        function updateJourneyHPUI() {
+            if (!jPlayer) return;
+            const pHp = Math.max(0, Math.round(jPlayer.hp));
+            const pMax = Math.max(1, Number(jPlayer.maxHp) || 100);
+            const hpLabel = document.getElementById('journey-hp-label');
+            const pBar = document.getElementById('jp-hp-bar');
+            const eBar = document.getElementById('je-hp-bar');
+            if (hpLabel) hpLabel.textContent = `HP: ${pHp} / ${pMax}`;
+            if (pBar) pBar.style.width = `${Math.max(0, Math.min(100, (pHp / pMax) * 100))}%`;
+            if (eBar) {
+                if (jEnemy && jEnemy.maxHp > 0) {
+                    const eHp = Math.max(0, jEnemy.hp);
+                    eBar.style.width = `${Math.max(0, Math.min(100, (eHp / jEnemy.maxHp) * 100))}%`;
+                } else {
+                    eBar.style.width = '100%';
+                }
+            }
+        }
+
+        function startJourneyStage(idx) {
+            journeyStage = Math.max(0, Math.min(JOURNEY_STAGES.length - 1, idx));
+            saveStageProgress();
+            const cfg = JOURNEY_STAGES[journeyStage];
+            journeyPhase = 'walk';
+            journeyScrollX = 0;
+            journeyOver = false;
+            journeyWon = false;
+            journeyRewardGranted = false;
+            const pStats = getPlayerStats();
+            jPlayer = {
+                x: 140, y: 310, hp: pStats.maxHp, maxHp: pStats.maxHp, atkScale: pStats.atkScale, speed: pStats.speed,
+                facing: 1, state: 'idle', stateTimer: 0, hitDone: false, sprites: partCanvases,
+                skeleton: baseJoints,
+                effectColors: { atk1: '#facc15', atk2: '#fb923c', atk3: '#f43f5e' }
+            };
+            attachCombatFields(jPlayer, 310);
+            jEnemy = null;
+            const label = document.getElementById('journey-stage-label');
+            const overlay = document.getElementById('journey-overlay');
+            if (label) label.textContent = cfg.label;
+            if (overlay) overlay.classList.add('hidden');
+            updateLevelHUD();
+            updateJourneyHPUI();
+        }
+
+        function drawFighter(ctx, f) {
+            if (!f) return;
+            const sx = f.bodyScaleX || 1;
+            const sy = f.bodyScaleY || 1;
+            const refJoints = f.skeleton || baseJoints;
+            ctx.save();
+            ctx.translate(f.x, f.y - 120 * sy);
+            ctx.scale(f.facing * 0.65 * sx, 0.65 * sy);
+            ctx.translate(-180, -180);
+            renderRiggedCharacter(ctx, getFighterPose(f), f.sprites, refJoints);
+            ctx.restore();
+
+            if (f.state !== 'idle') {
+                const progress = 1 - Math.max(0, Math.min(1, f.stateTimer / 0.36));
+                if (progress > 0.2 && progress < 0.85) {
+                    const col = (f.effectColors && f.effectColors[f.state]) || '#facc15';
+                    const rad = f.state === 'atk1' ? 24 : f.state === 'atk2' ? 36 : 52;
+                    ctx.save();
+                    ctx.strokeStyle = col;
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.arc(f.x + f.facing * 52, f.y - 110, rad, -0.8, 0.8);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        }
+
+        function handleJourneyAction() {
+            if (journeyWon) {
+                const nextIdx = (journeyStage + 1 >= JOURNEY_STAGES.length) ? 0 : journeyStage + 1;
+                startJourneyStage(nextIdx);
+            } else {
+                startJourneyStage(journeyStage);
+            }
+        }
+
+        function triggerJump(mode) {
+            const f = mode === 'battle' ? player : (mode === 'journey' ? jPlayer : oPlayer);
+            const over = mode === 'battle' ? battleOver : (mode === 'journey' ? journeyOver : onlineOver);
+            if (!f || over || !f.isGrounded || f.hitstunTimer > 0) return;
+            f.vy = -540;
+            f.isGrounded = false;
+        }
+
+        function triggerAttack(mode, atkType) {
+            const f = mode === 'battle' ? player : (mode === 'journey' ? jPlayer : oPlayer);
+            const target = mode === 'battle' ? enemy : (mode === 'journey' ? jEnemy : oEnemy);
+            const over = mode === 'battle' ? battleOver : (mode === 'journey' ? journeyOver : onlineOver);
+            if (!f || over || f.hitstunTimer > 0) return;
+
+            let resolvedType = atkType;
+            if (!f.isGrounded && (atkType === 'atk1' || atkType === 'atk2')) {
+                resolvedType = atkType === 'atk1' ? 'airAtk1' : 'airAtk2';
+            }
+            const spec = MOVE_SPECS[resolvedType] || MOVE_SPECS.atk1;
+
+            if (f.state !== 'idle') {
+                const allowed = Array.isArray(f.moveCancelInto) && f.moveCancelInto.includes(resolvedType);
+                if (!allowed) return;
+            }
+
+            f.state = resolvedType;
+            const spdFactor = superGamerMode ? 0.78 : 1.0;
+            f.moveDur = spec.dur * spdFactor;
+            f.moveStartup = spec.startup * spdFactor;
+            f.moveCancelInto = spec.cancelInto;
+            f.stateTimer = f.moveDur;
+            f.hitDone = false;
+
+            const stepForward = resolvedType === 'atk2' ? 14 : (resolvedType === 'atk1' ? 18 : 26);
+            f.vx = f.facing * stepForward * (superGamerMode ? 1.25 : 1.0);
+
+            if (atkType === 'atk3') {
+                const delayMs = Math.round((f.moveStartup ?? 0.54) * 1000);
+                setTimeout(() => {
+                    const stillActive = (mode === 'battle' && !battleOver && player === f)
+                        || (mode === 'journey' && !journeyOver && jPlayer === f)
+                        || (mode === 'online' && !onlineOver && oPlayer === f);
+                    if (!stillActive || f.hp <= 0 || f.hitstunTimer > 0) return;
+                    spawnHadoukenProjectiles(mode, f, target);
+                    if (mode === 'online' && onlineChannel && onlineConnected) {
+                        try {
+                            onlineChannel.postMessage({
+                                room: onlineRoomCode,
+                                region: globalRegion,
+                                senderId: globalPlayerId,
+                                type: 'hadouken',
+                                config: { ...hadoukenConfig },
+                                spriteData: hadoukenCanvas.toDataURL('image/png')
+                            });
+                        } catch (_e) {}
+                    }
+                }, delayMs);
+            }
+        }
+        function drawSampleHadouken() {
+            hadoukenCtx.clearRect(0, 0, 180, 180);
+            const grad = hadoukenCtx.createRadialGradient(90, 90, 8, 90, 90, 66);
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0.45, hadoukenConfig.color || '#22d3ee');
+            grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            hadoukenCtx.fillStyle = grad;
+            hadoukenCtx.beginPath();
+            hadoukenCtx.arc(90, 90, 64, 0, Math.PI * 2);
+            hadoukenCtx.fill();
+            hadoukenCtx.strokeStyle = '#e0f2fe';
+            hadoukenCtx.lineWidth = 6;
+            hadoukenCtx.beginPath();
+            hadoukenCtx.arc(90, 90, 42, -1.1, 1.1);
+            hadoukenCtx.stroke();
+            syncHadoukenUI();
+            saveHadoukenProfile();
+        }
+
+        function clearHadoukenCanvas() {
+            hadoukenCtx.clearRect(0, 0, 180, 180);
+            syncHadoukenUI();
+            saveHadoukenProfile();
+        }
+
+        function toggleHadoukenEraser() {
+            setHadoukenEraser(!hadoukenEraser);
+        }
+
+        function updateHadoukenConfigFromUI() {
+            const trajEl = document.getElementById('hadouken-traj');
+            const spdEl = document.getElementById('hadouken-speed');
+            const ampEl = document.getElementById('hadouken-amp');
+            const scaleEl = document.getElementById('hadouken-scale');
+            const countEl = document.getElementById('hadouken-count');
+            const colorEl = document.getElementById('hadouken-color');
+            if (trajEl) hadoukenConfig.traj = trajEl.value;
+            if (spdEl) hadoukenConfig.speed = Number(spdEl.value) || 440;
+            if (ampEl) hadoukenConfig.amp = Number(ampEl.value) || 48;
+            if (scaleEl) hadoukenConfig.scale = (Number(scaleEl.value) || 100) / 100;
+            if (countEl) hadoukenConfig.count = Number(countEl.value) || 1;
+            if (colorEl) hadoukenConfig.color = colorEl.value || '#22d3ee';
+            saveHadoukenProfile();
+        }
+
+        function syncHadoukenUI() {
+            const view = document.getElementById('hadouken-canvas');
+            if (view) {
+                const vCtx = view.getContext('2d');
+                vCtx.clearRect(0, 0, 180, 180);
+                vCtx.drawImage(hadoukenCanvas, 0, 0);
+            }
+            const trajEl = document.getElementById('hadouken-traj');
+            const spdEl = document.getElementById('hadouken-speed');
+            const ampEl = document.getElementById('hadouken-amp');
+            const scaleEl = document.getElementById('hadouken-scale');
+            const countEl = document.getElementById('hadouken-count');
+            const colorEl = document.getElementById('hadouken-color');
+            if (trajEl) trajEl.value = hadoukenConfig.traj;
+            if (spdEl) spdEl.value = hadoukenConfig.speed;
+            if (ampEl) ampEl.value = hadoukenConfig.amp;
+            if (scaleEl) scaleEl.value = Math.round(hadoukenConfig.scale * 100);
+            if (countEl) countEl.value = String(hadoukenConfig.count);
+            if (colorEl) colorEl.value = hadoukenConfig.color;
+        }
+
+        function saveHadoukenProfile() {
+            try {
+                safeStorageSet(HADOUKEN_STORAGE_KEY, JSON.stringify({
+                    config: hadoukenConfig,
+                    sprite: hadoukenCanvas.toDataURL('image/png')
+                }));
+            } catch (_e) {}
+        }
+
+        function loadHadoukenProfile() {
+            try {
+                const raw = safeStorageGet(HADOUKEN_STORAGE_KEY);
+                if (!raw) {
+                    drawSampleHadouken();
+                    return;
+                }
+                const data = JSON.parse(raw);
+                if (data.config) Object.assign(hadoukenConfig, data.config);
+                if (data.sprite) {
+                    const img = new Image();
+                    img.onload = () => {
+                        hadoukenCtx.clearRect(0, 0, 180, 180);
+                        hadoukenCtx.drawImage(img, 0, 0);
+                        syncHadoukenUI();
+                    };
+                    img.src = data.sprite;
+                } else {
+                    drawSampleHadouken();
+                }
+                syncHadoukenUI();
+            } catch (_e) {
+                drawSampleHadouken();
+            }
+        }
+
+        function bindHadoukenCanvas() {
+            const view = document.getElementById('hadouken-canvas');
+            if (!view) return;
+            const hadoukenColorInput = document.getElementById('hadouken-color');
+            if (hadoukenColorInput) {
+                const onColorChange = () => {
+                    setHadoukenEraser(false);
+                    updateHadoukenConfigFromUI();
+                };
+                hadoukenColorInput.addEventListener('input', onColorChange);
+                hadoukenColorInput.addEventListener('change', onColorChange);
+            }
+            const drawAt = (e) => {
+                const pos = getCanvasPos(view, e);
+                const size = Number(document.getElementById('hadouken-size')?.value || 9);
+                hadoukenCtx.save();
+                hadoukenCtx.lineCap = 'round';
+                hadoukenCtx.lineJoin = 'round';
+                hadoukenCtx.lineWidth = size;
+                if (hadoukenEraser) {
+                    hadoukenCtx.globalCompositeOperation = 'destination-out';
+                } else {
+                    hadoukenCtx.strokeStyle = document.getElementById('hadouken-color')?.value || '#22d3ee';
+                }
+                hadoukenCtx.beginPath();
+                hadoukenCtx.moveTo(hLastX, hLastY);
+                hadoukenCtx.lineTo(pos.x, pos.y);
+                hadoukenCtx.stroke();
+                hadoukenCtx.restore();
+                hLastX = pos.x;
+                hLastY = pos.y;
+                syncHadoukenUI();
+            };
+            view.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                isDrawingHadouken = true;
+                const pos = getCanvasPos(view, e);
+                hLastX = pos.x; hLastY = pos.y;
+                drawAt(e);
+            });
+            view.addEventListener('pointermove', (e) => {
+                if (!isDrawingHadouken) return;
+                e.preventDefault();
+                drawAt(e);
+            });
+            const stop = () => {
+                if (!isDrawingHadouken) return;
+                isDrawingHadouken = false;
+                updateHadoukenConfigFromUI();
+            };
+            window.addEventListener('pointerup', stop);
+            window.addEventListener('pointercancel', stop);
+        }
+
+        function spawnHadoukenProjectiles(mode, owner, target, overrideConfig = null, overrideImg = null, isRemote = false) {
+            const cfg = overrideConfig || hadoukenConfig;
+            const count = Math.max(1, Math.min(3, Number(cfg.count) || 1));
+            const baseY = owner.y - 122;
+            const startX = owner.x + owner.facing * 64;
+            const sprite = overrideImg || (hasPixels(hadoukenCanvas) ? hadoukenCanvas : null);
+
+            // 1. 初期火力を弱体化（従来の19 -> 10）
+            const baseShotDamage = 10;
+
+            // 2. 打っていくほど火力が1/2ずつ弱体化（少し時間で回復する連射減衰）
+            if (!isRemote) {
+                hadoukenShotCount += 1;
+            }
+            const spamDecay = isRemote ? 1.0 : Math.pow(0.5, Math.max(0, hadoukenShotCount - 1));
+
+            // 3. 同時発射数・サイズ・軌道・弾速・振幅などの欲張りペナルティ
+            const countPenalty = count === 3 ? 0.42 : (count === 2 ? 0.68 : 1.0);
+            const scaleVal = cfg.scale || 1;
+            const sizePenalty = scaleVal > 1.0 ? Math.pow(0.68, (scaleVal - 1.0) * 2.2) : 1.0;
+            const trajPenalty =
+                cfg.traj === 'homing' ? 0.65 :
+                cfg.traj === 'spiral' ? 0.72 :
+                cfg.traj === 'wave'   ? 0.82 :
+                cfg.traj === 'arc'    ? 0.86 : 1.0;
+            const speedVal = cfg.speed || 440;
+            const speedPenalty = speedVal > 460 ? Math.max(0.55, 460 / speedVal) : 1.0;
+            const ampVal = cfg.amp || 48;
+            const ampPenalty = ampVal > 60 ? Math.max(0.62, 60 / ampVal) : 1.0;
+
+            const greedMultiplier = Math.max(
+                0.08,
+                countPenalty * sizePenalty * trajPenalty * speedPenalty * ampPenalty
+            );
+            const finalDmg = Math.max(
+                1,
+                baseShotDamage * spamDecay * greedMultiplier * (owner.dmgScale || owner.atkScale || 1)
+            );
+
+            if (!isRemote && mode) {
+                const pct = Math.round(spamDecay * greedMultiplier * 100);
+                addFloatingText(
+                    mode,
+                    owner.x,
+                    owner.y - 175,
+                    `🌊 #${hadoukenShotCount} 威力${pct}%`,
+                    pct < 35 ? '#fb7185' : '#67e8f9'
+                );
+            }
+
+            for (let i = 0; i < count; i++) {
+                const spread = count === 1 ? 0 : (i - (count - 1) / 2) * 0.24;
+                const speed = cfg.speed || 440;
+                projectiles.push({
+                    mode,
+                    owner,
+                    target,
+                    isRemote,
+                    x: startX,
+                    y: baseY,
+                    startY: baseY,
+                    vx: owner.facing * speed * Math.cos(spread),
+                    vy: speed * Math.sin(spread),
+                    facing: owner.facing,
+                    traj: cfg.traj || 'straight',
+                    amp: cfg.amp || 48,
+                    scale: cfg.scale || 1,
+                    color: cfg.color || '#22d3ee',
+                    sprite,
+                    age: 0,
+                    life: 2.6,
+                    dmg: finalDmg
+                });
+            }
+        }
+
+        function updateAndDrawProjectiles(ctx, mode, dt) {
+            // 少し撃たずにいると連射減衰が緩やかに回復
+            if (hadoukenShotCount > 0 && !projectiles.some(p => p.mode === mode && !p.isRemote)) {
+                window._hadoukenRecoverTimer = (window._hadoukenRecoverTimer || 0) + dt;
+                if (window._hadoukenRecoverTimer >= 4.5) {
+                    window._hadoukenRecoverTimer = 0;
+                    hadoukenShotCount = Math.max(0, hadoukenShotCount - 1);
+                }
+            } else {
+                window._hadoukenRecoverTimer = 0;
+            }
+
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                if (p.mode !== mode) continue;
+                p.age += dt;
+                p.life -= dt;
+                if (p.life <= 0 || p.x < -90 || p.x > 730) {
+                    projectiles.splice(i, 1);
+                    continue;
+                }
+
+                const speed = Math.hypot(p.vx, p.vy) || 440;
+                if (p.traj === 'straight') {
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                } else if (p.traj === 'wave') {
+                    p.x += p.vx * dt;
+                    p.y = p.startY + Math.sin(p.age * 11) * p.amp + p.vy * p.age * 0.35;
+                } else if (p.traj === 'arc') {
+                    p.x += p.vx * dt;
+                    p.vy += 420 * dt;
+                    p.y += p.vy * dt;
+                } else if (p.traj === 'spiral') {
+                    p.x += p.vx * dt;
+                    p.y = p.startY + Math.cos(p.age * 16) * (p.amp * 0.85);
+                } else if (p.traj === 'homing' && p.target) {
+                    const tx = p.target.x;
+                    const ty = p.target.y - 115;
+                    const desiredAngle = Math.atan2(ty - p.y, tx - p.x);
+                    const curAngle = Math.atan2(p.vy, p.vx);
+                    let diff = desiredAngle - curAngle;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    const turn = Math.max(-3.6 * dt, Math.min(3.6 * dt, diff));
+                    const nextAngle = curAngle + turn;
+                    p.vx = Math.cos(nextAngle) * speed;
+                    p.vy = Math.sin(nextAngle) * speed;
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                }
+
+                // 描画
+                const drawSize = 54 * (p.scale || 1);
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.traj === 'spiral' ? p.age * 12 : Math.atan2(p.vy, p.vx));
+                if (p.sprite) {
+                    ctx.drawImage(p.sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+                } else {
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath(); ctx.arc(0, 0, drawSize * 0.42, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+
+                // 当たり判定
+                if (p.target && p.target.hp > 0) {
+                    const dist = Math.hypot(p.x - p.target.x, p.y - (p.target.y - 115));
+                    if (dist < 44 * (p.scale || 1) + 28) {
+                        p.target.hp -= p.dmg;
+                        p.target.comboCount = (p.target.comboCount || 0) + 1;
+                        p.target.comboResetTimer = 1.45;
+                        p.target.hitstunTimer = 0.45;
+                        p.target.vx = p.facing * 150;
+                        addFloatingText(mode, p.target.x, p.target.y - 165, `🌊 ${p.target.comboCount} HIT!`, p.color);
+                        if (!p.isRemote && mode === 'battle') grantExp(Math.round(10 * getExpMultiplier()), 'battle', p.target);
+                        if (!p.isRemote && mode === 'journey') grantExp(Math.round(12 * getExpMultiplier()), 'journey', p.target);
+                        if (!p.isRemote && mode === 'online') grantExp(Math.round(14 * getExpMultiplier()), 'online', p.target);
+                        projectiles.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        function updateGlobalRegion() {
+            const sel = document.getElementById('global-region');
+            if (sel) globalRegion = sel.value || 'GLOBAL';
+            showMsg(`🌐 マッチング地域を「${globalRegion}」に設定しました。`);
+        }
+
+        function isMovingLeft() {
+            return Boolean(keys.left || activeHoldDir === 'left');
+        }
+
+        function isMovingRight() {
+            return Boolean(keys.right || activeHoldDir === 'right');
+        }
+
+        function getFighterPose(f) {
+            initAnimationsIfNeeded();
+            const isEnemy = !!(f.customAnims);
+            if (f.state === 'idle') {
+                const speed = isEnemy ? (f.idleSpeed || 0.0045) : 0.006;
+                const t = (Math.sin(performance.now() * speed) + 1) * 0.5;
+                const idleFrames = isEnemy ? f.customAnims.idle : animations.idle;
+                return lerpJoints(idleFrames[0], idleFrames[1], t);
+            }
+            const frames = isEnemy ? (f.customAnims[f.state] || f.customAnims.idle) : (animations[f.state] || animations.idle);
+            const dur = Math.max(0.08, f.moveDur || 0.36);
+            const rawT = 1 - Math.max(0, Math.min(1, f.stateTimer / dur));
+            let easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+            if (isEnemy) {
+                easeT = rawT < 0.35 ? Math.pow(rawT / 0.35, 2) : 1 - Math.pow(1 - (rawT - 0.35) / 0.65, 3);
+            }
+            return lerpJoints(frames[0], frames[1], easeT);
+        }
+
+        function updateFighter(f, target, dt, mode = null, onHitCallback = null) {
+            if (!f) return;
+
+            if (f.hitstopTimer > 0) {
+                f.hitstopTimer = Math.max(0, f.hitstopTimer - dt);
+                return;
+            }
+
+            if (f.comboResetTimer > 0) {
+                f.comboResetTimer = Math.max(0, f.comboResetTimer - dt);
+                if (f.comboResetTimer === 0) f.comboCount = 0;
+            }
+
+            const groundY = f.groundY || 310;
+            if (!f.isGrounded || f.vy < 0) {
+                f.vy += 1450 * dt;
+                f.y += f.vy * dt;
+                if (f.y >= groundY) {
+                    f.y = groundY;
+                    f.vy = 0;
+                    f.isGrounded = true;
+                }
+            }
+            if (Math.abs(f.vx || 0) > 1) {
+                f.x = Math.max(40, Math.min(600, f.x + f.vx * dt));
+                f.vx *= Math.pow(0.0015, dt);
+            } else {
+                f.vx = 0;
+            }
+
+            if (f.hitstunTimer > 0) {
+                f.hitstunTimer = Math.max(0, f.hitstunTimer - dt);
+            }
+
+            if (f.state !== 'idle') {
+                f.stateTimer -= dt;
+                const spec = MOVE_SPECS[f.state] || MOVE_SPECS.atk1;
+                const elapsed = (f.moveDur || spec.dur) - f.stateTimer;
+                if (target && !f.hitDone && elapsed >= (f.moveStartup ?? spec.startup)) {
+                    const dist = Math.abs(f.x - target.x);
+                    const reach = f.state === 'atk2' ? 162 : 145;
+                    if (dist < reach) {
+                        // コンボ補正（連続ヒットでわずかに減衰しつつ繋がりやすく）
+                        const comboMult = Math.max(0.32, 1 - (target.comboCount || 0) * 0.12);
+                        const dmg = spec.baseDmg * (f.dmgScale || f.atkScale || 1) * comboMult;
+                        target.hp -= dmg;
+                        target.comboCount = (target.comboCount || 0) + 1;
+                        target.comboResetTimer = 1.45;
+                        target.hitstunTimer = spec.hitstun;
+
+                        target.vx = f.facing * spec.knockX;
+                        if (spec.knockY < 0) {
+                            target.vy = spec.knockY;
+                            target.isGrounded = false;
+                        }
+                        f.hitDone = true;
+                        f.hitstopTimer = spec.hitstop;
+                        target.hitstopTimer = spec.hitstop;
+
+                        if (mode) {
+                            addFloatingText(mode, target.x, target.y - 145, `${target.comboCount} HIT!`, spec.knockX >= 100 ? '#fb923c' : '#fde047');
+                        }
+                        if (onHitCallback) onHitCallback(target, mode);
+                    }
+                }
+                if (f.stateTimer <= 0) {
+                    f.state = 'idle';
+                    f.moveCancelInto = [];
+                }
+            }
+        }
+
+        function bindHoldButton(id, dir) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.style.touchAction = 'none';
+
+            const release = (pointerId) => {
+                if (pointerId !== undefined && activePointerId !== null && activePointerId !== pointerId) {
+                    return;
+                }
+                activePointerId = null;
+                if (activeHoldDir === dir) activeHoldDir = null;
+                keys[dir] = false;
+                delete el.dataset.holding;
+            };
+
+            el.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                activePointerId = e.pointerId;
+                activeHoldDir = dir;
+                keys[dir] = true;
+                el.dataset.holding = '1';
+                try { el.setPointerCapture(e.pointerId); } catch (_e) {}
+            });
+
+            el.addEventListener('pointerup', (e) => {
+                e.preventDefault();
+                release(e.pointerId);
+            });
+
+            el.addEventListener('pointercancel', (e) => release(e.pointerId));
+            el.addEventListener('lostpointercapture', (e) => release(e.pointerId));
+            el.addEventListener('contextmenu', (e) => e.preventDefault());
+        }
+        bindHoldButton('btn-left', 'left');
+        bindHoldButton('btn-right', 'right');
+        bindHoldButton('j-btn-left', 'left');
+        bindHoldButton('j-btn-right', 'right');
+        bindHoldButton('o-btn-left', 'left');
+        bindHoldButton('o-btn-right', 'right');
+
+        const clearHoldKeys = () => {
+            activePointerId = null;
+            activeHoldDir = null;
+            keys.left = false;
+            keys.right = false;
+            document.querySelectorAll('[data-holding]').forEach(el => delete el.dataset.holding);
+        };
+        window.addEventListener('pointerup', clearHoldKeys);
+        window.addEventListener('pointercancel', clearHoldKeys);
+        window.addEventListener('blur', clearHoldKeys);
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (e.key === KONAMI_SEQ[konamiIndex]) {
+                konamiIndex++;
+                if (konamiIndex === KONAMI_SEQ.length) {
+                    konamiIndex = 0;
+                    toggleSuperExtremeHardieMode();
+                }
+            } else {
+                konamiIndex = (e.key === KONAMI_SEQ[0]) ? 1 : 0;
+            }
+            if (e.key === 'ArrowLeft' || key === 'a') { e.preventDefault(); keys.left = true; }
+            if (e.key === 'ArrowRight' || key === 'd') { e.preventDefault(); keys.right = true; }
+            const mode = currentStep === 5 ? 'journey' : (currentStep === 6 ? 'online' : 'battle');
+            if (e.key === 'ArrowUp' || key === 'w' || key === ' ') { e.preventDefault(); triggerJump(mode); }
+            if (key === 'j' || key === 'z') triggerAttack(mode, 'atk1');
+            if (key === 'k' || key === 'x') triggerAttack(mode, 'atk2');
+            if (key === 'l' || key === 'c') triggerAttack(mode, 'atk3');
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (e.key === 'ArrowLeft' || key === 'a') keys.left = false;
+            if (e.key === 'ArrowRight' || key === 'd') keys.right = false;
+        });
+
+        // オンライン対戦用ステート
+        const onlineChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('doodle_fighter_online_v1') : null;
+        if (onlineChannel) {
+            onlineChannel.onmessage = (event) => {
+                const msg = event.data || {};
+                if (msg.senderId === globalPlayerId) return;
+                if (msg.type === 'hadouken' && currentStep === 6 && oEnemy && oPlayer && !onlineOver) {
+                    const img = new Image();
+                    img.onload = () => {
+                        spawnHadoukenProjectiles('online', oEnemy, oPlayer, msg.config, img, true);
+                    };
+                    img.src = msg.spriteData;
+                }
+            };
+        }
+        let onlineRoomCode = 'RANDOM';
+        let onlineConnected = false;
+        let onlineOver = false;
+        let onlineRewardGranted = false;
+        let onlineDiveConfirmed = false;
+        let oPlayer = null;
+        let oEnemy = null;
+        let onlineSyncTimer = 0;
+        let matchPopupTimer = null;
+
+        function showMatchPopup(title, rivalName, metaText, isSearching = false) {
+            const popup = document.getElementById('online-match-popup');
+            if (!popup) return;
+            document.getElementById('match-popup-tag').textContent = isSearching ? 'SEARCHING...' : 'MATCH FOUND!';
+            document.getElementById('match-popup-title').textContent = title;
+            document.getElementById('match-popup-rival').textContent = rivalName;
+            document.getElementById('match-popup-meta').textContent = metaText;
+            popup.classList.remove('hidden');
+            clearTimeout(matchPopupTimer);
+            if (!isSearching) {
+                matchPopupTimer = setTimeout(() => {
+                    popup.classList.add('hidden');
+                }, 1800);
+            }
+        }
+
+        function dismissMatchPopup() {
+            clearTimeout(matchPopupTimer);
+            const popup = document.getElementById('online-match-popup');
+            if (popup) popup.classList.add('hidden');
+        }
+
+        function updateOnlineHPUI() {
+            if (!oPlayer || !oEnemy) return;
+            document.getElementById('op-hp-text').textContent = `${Math.max(0, Math.round(oPlayer.hp))}/${oPlayer.maxHp}`;
+            document.getElementById('op-hp-bar').style.width = `${Math.max(0, (oPlayer.hp / oPlayer.maxHp) * 100)}%`;
+            document.getElementById('oe-name').textContent = oEnemy.name;
+            document.getElementById('oe-hp-text').textContent = `${Math.max(0, Math.round(oEnemy.hp))}/${oEnemy.maxHp}`;
+            document.getElementById('oe-hp-bar').style.width = `${Math.max(0, (oEnemy.hp / oEnemy.maxHp) * 100)}%`;
+        }
+
+        function openOnlinePrepModal() {
+            onlineDiveConfirmed = false;
+            const panel = document.getElementById('online-prep-panel');
+            if (panel) panel.classList.remove('hidden');
+            document.getElementById('online-overlay').classList.add('hidden');
+            document.getElementById('online-status').textContent = '割り当て待ち';
+            document.getElementById('online-status').className = 'px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-200 font-bold';
+            updateLevelHUD();
+            startOnlineRandomMatch(true);
+        }
+
+        function confirmOnlineDive() {
+            onlineDiveConfirmed = true;
+            const panel = document.getElementById('online-prep-panel');
+            if (panel) panel.classList.add('hidden');
+            showMatchPopup('ランダム対戦相手を検索中...', '---', 'サーバー照合中...', true);
+            clearTimeout(window._matchSearchTimer);
+            window._matchSearchTimer = setTimeout(() => {
+                startOnlineRandomMatch(false, true);
+            }, 650);
+        }
+
+        function startOnlineRandomMatch(previewOnly = false, showPopup = false) {
+            const pStats = getPlayerStats();
+            const pool = BATTLE_OPPONENTS;
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            const matchTag = Math.floor(1000 + Math.random() * 9000);
+            onlineRoomCode = `RND-${matchTag}`;
+            onlineConnected = !previewOnly && onlineDiveConfirmed;
+            const rivalHp = Math.round(pStats.maxHp * (0.95 + Math.random() * 0.16));
+
+            document.getElementById('online-status').textContent = onlineConnected ? `マッチ中 #${matchTag}` : '割り当て確認中';
+            document.getElementById('online-status').className = onlineConnected
+                ? 'px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 font-bold'
+                : 'px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-200 font-bold';
+
+            oPlayer = {
+                x: 150, y: 310, hp: pStats.maxHp, maxHp: pStats.maxHp, atkScale: pStats.atkScale, speed: pStats.speed,
+                facing: 1, state: 'idle', stateTimer: 0, hitDone: false, sprites: partCanvases,
+                skeleton: baseJoints,
+                effectColors: { atk1: '#38bdf8', atk2: '#fb923c', atk3: '#f43f5e' }
+            };
+            attachCombatFields(oPlayer, 310);
+            oEnemy = buildEnemyFighter(
+                { ...pick, aiCd: 0.56, speed: Math.round(255 + Math.random() * 45) },
+                1,
+                rivalHp,
+                `Player_${matchTag} (${pick.name})`,
+                Math.max(1.35, pStats.atkScale * 0.92)
+            );
+            oEnemy.effectColors = { atk1: '#e879f9', atk2: '#38bdf8', atk3: '#f43f5e' };
+            onlineOver = previewOnly || !onlineDiveConfirmed;
+            onlineRewardGranted = false;
+            document.getElementById('online-overlay').classList.add('hidden');
+            updateOnlineHPUI();
+
+            if (onlineChannel && onlineConnected) {
+                try {
+                    onlineChannel.postMessage({ room: onlineRoomCode, type: 'match_found', rival: oEnemy.name });
+                } catch (_e) {}
+            }
+            if (showPopup || (!previewOnly && onlineDiveConfirmed)) {
+                const ping = Math.round(18 + Math.random() * 16);
+                showMatchPopup('🔥 マッチ成立！VS', oEnemy.name, `ROOM: ${onlineRoomCode} / PING: ${ping}ms`, false);
+            }
+        }
+
+        // メインループ
+        const bCanvas = document.getElementById('battle-canvas');
+        const bCtx = bCanvas.getContext('2d');
+        const jCanvas = document.getElementById('journey-canvas');
+        const jCtx = jCanvas.getContext('2d');
+        const oCanvas = document.getElementById('online-canvas');
+        const oCtx = oCanvas.getContext('2d');
+        let lastTime = performance.now();
+
+        function mainLoop(now) {
+            try {
+                const dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+
+                if (currentStep === 3 && isPreviewing) {
+                    previewTime += dt;
+                    drawAnimCanvas();
+                }
+
+                if (currentStep === 4 && player && enemy) {
+                    if (!battleOver) {
+                        if (player.state === 'idle') {
+                            const pSpeed = Math.max(120, Number(player.speed) || 230);
+                            if (isMovingLeft()) player.x -= pSpeed * dt;
+                            if (isMovingRight()) player.x += pSpeed * dt;
+                            player.x = Math.max(40, Math.min(600, player.x));
+                        }
+                        enemy.facing = enemy.x <= player.x ? 1 : -1;
+                        player.facing = -enemy.facing;
+
+                        const aiRate = superExtremeHardieMode ? 2.15 : (superGamerMode ? 1.35 : 1.0);
+                        enemy.aiTimer -= dt * aiRate;
+                        if (enemy.state === 'idle') {
+                            const dist = Math.abs(enemy.x - player.x);
+                            if (dist > 110) {
+                                const moveMult = superExtremeHardieMode ? 1.45 : 1.0;
+                                enemy.x += enemy.facing * enemy.speed * moveMult * dt;
+                            } else if (enemy.aiTimer <= 0) {
+                                const r = Math.random();
+                                enemy.state = r < 0.3 ? 'atk1' : r < 0.65 ? 'atk2' : 'atk3';
+                                enemy.stateTimer = superExtremeHardieMode ? 0.24 : 0.36;
+                                enemy.hitDone = false;
+                                enemy.aiTimer = enemy.aiCd;
+                            }
+                        }
+
+                        const prevPlayerHp = player.hp;
+                        updateFighter(player, enemy, dt, 'battle', (tgt) => {
+                            grantExp(Math.round(8 * getExpMultiplier()), 'battle', tgt);
+                        });
+                        updateFighter(enemy, player, dt, 'battle');
+                        if (superExtremeHardieMode && player.hp < prevPlayerHp) {
+                            player.hp = Math.max(0, player.hp - (prevPlayerHp - player.hp) * 1.2);
+                        }
+                        updateBattleHPUI();
+
+                        if (enemy.hp <= 0 || player.hp <= 0) {
+                            battleOver = true;
+                            battleWon = enemy.hp <= 0;
+                            if (battleWon && !battleRewardGranted) {
+                                battleRewardGranted = true;
+                                grantExp(Math.round((45 + battleRound * 12) * getExpMultiplier()), 'battle', enemy);
+                            }
+                            document.getElementById('battle-result').textContent = battleWon ? '🎉 勝利！' : '💀 敗北...';
+                            document.getElementById('battle-retry-btn').textContent = battleWon ? '次の相手と戦う！' : 'もう一度戦う';
+                            document.getElementById('battle-overlay').classList.remove('hidden');
+                        }
+                    }
+
+                    bCtx.fillStyle = superExtremeHardieMode ? '#2b050b' : (superGamerMode ? '#18092c' : '#0f172a');
+                    bCtx.fillRect(0, 0, 640, 400);
+                    bCtx.fillStyle = superExtremeHardieMode ? '#450a0a' : '#1e293b';
+                    bCtx.fillRect(0, 310, 640, 90);
+                    drawFighter(bCtx, enemy);
+                    drawFighter(bCtx, player);
+                    updateAndDrawProjectiles(bCtx, 'battle', dt);
+                    updateAndDrawFloatingTexts(bCtx, 'battle', dt);
+                }
+
+                if (currentStep === 5 && jPlayer) {
+                    const cfg = JOURNEY_STAGES[journeyStage];
+                    if (!journeyOver) {
+                        const jSpeed = Math.max(120, Number(jPlayer.speed) || 230);
+                        if (journeyPhase === 'walk') {
+                            if (jPlayer.state === 'idle') {
+                                if (isMovingRight()) {
+                                    jPlayer.facing = 1;
+                                    if (jPlayer.x < 340) {
+                                        jPlayer.x = Math.min(340, jPlayer.x + jSpeed * dt);
+                                    } else {
+                                        journeyScrollX += (jSpeed * 0.95) * dt;
+                                    }
+                                }
+                                if (isMovingLeft()) {
+                                    jPlayer.facing = -1;
+                                    if (journeyScrollX > 0) {
+                                        journeyScrollX = Math.max(0, journeyScrollX - (jSpeed * 0.8) * dt);
+                                    } else {
+                                        jPlayer.x = Math.max(40, jPlayer.x - jSpeed * dt);
+                                    }
+                                }
+                            }
+                            if (journeyScrollX >= 320) {
+                                journeyPhase = 'boss';
+                                jEnemy = buildEnemyFighter(cfg, 1, cfg.bossHp, cfg.bossName, cfg.dmgScale);
+                                jEnemy.effectColors = { atk1: cfg.color, atk2: '#f97316', atk3: '#e879f9' };
+                                updateJourneyHPUI();
+                            }
+                        } else if (jEnemy) {
+                            if (jPlayer.state === 'idle') {
+                                if (isMovingLeft()) jPlayer.x -= jSpeed * dt;
+                                if (isMovingRight()) jPlayer.x += jSpeed * dt;
+                                jPlayer.x = Math.max(40, Math.min(600, jPlayer.x));
+                            }
+                            jEnemy.facing = jEnemy.x <= jPlayer.x ? 1 : -1;
+                            jPlayer.facing = -jEnemy.facing;
+
+                            const jAiRate = superExtremeHardieMode ? 2.15 : (superGamerMode ? 1.35 : 1.0);
+                            jEnemy.aiTimer -= dt * jAiRate;
+                            if (jEnemy.state === 'idle') {
+                                const dist = Math.abs(jEnemy.x - jPlayer.x);
+                                if (dist > 110) {
+                                    const moveMult = superExtremeHardieMode ? 1.45 : 1.0;
+                                    jEnemy.x += jEnemy.facing * jEnemy.speed * moveMult * dt;
+                                } else if (jEnemy.aiTimer <= 0) {
+                                    const r = Math.random();
+                                    jEnemy.state = r < 0.3 ? 'atk1' : r < 0.65 ? 'atk2' : 'atk3';
+                                    jEnemy.stateTimer = superExtremeHardieMode ? 0.24 : 0.36;
+                                    jEnemy.hitDone = false;
+                                    jEnemy.aiTimer = jEnemy.aiCd;
+                                }
+                            }
+
+                            const prevJPlayerHp = jPlayer.hp;
+                            updateFighter(jPlayer, jEnemy, dt, 'journey', (tgt) => {
+                                grantExp(Math.round((10 + journeyStage * 2) * getExpMultiplier()), 'journey', tgt);
+                            });
+                            updateFighter(jEnemy, jPlayer, dt, 'journey');
+                            if (superExtremeHardieMode && jPlayer.hp < prevJPlayerHp) {
+                                jPlayer.hp = Math.max(0, jPlayer.hp - (prevJPlayerHp - jPlayer.hp) * 1.2);
+                            }
+                            updateJourneyHPUI();
+
+                            if (jEnemy.hp <= 0 || jPlayer.hp <= 0) {
+                                journeyOver = true;
+                                journeyWon = jEnemy.hp <= 0;
+                                if (journeyWon && !journeyRewardGranted) {
+                                    journeyRewardGranted = true;
+                                    grantExp(Math.round((65 + journeyStage * 24) * getExpMultiplier()), 'journey', jEnemy);
+                                }
+                                document.getElementById('journey-result').textContent = journeyWon
+                                    ? (journeyStage + 1 >= JOURNEY_STAGES.length ? '🏆 全13ステージ制覇！' : `🎉 ${cfg.bossName} 撃破！`)
+                                    : '💀 やられてしまった...';
+                                document.getElementById('journey-action-btn').textContent = journeyWon
+                                    ? (journeyStage + 1 >= JOURNEY_STAGES.length ? '最初から遊ぶ' : '次のステージへ！')
+                                    : 'リトライ';
+                                document.getElementById('journey-overlay').classList.remove('hidden');
+                            }
+                        }
+                    }
+
+                    const g = jCtx.createLinearGradient(0, 0, 0, 310);
+                    g.addColorStop(0, cfg.bgTop);
+                    g.addColorStop(1, cfg.bgBot);
+                    jCtx.fillStyle = g;
+                    jCtx.fillRect(0, 0, 640, 310);
+                    jCtx.fillStyle = cfg.ground;
+                    jCtx.fillRect(0, 310, 640, 90);
+                    if (journeyPhase === 'walk') {
+                        jCtx.fillStyle = 'rgba(255,255,255,0.85)';
+                        jCtx.font = 'bold 18px sans-serif';
+                        jCtx.textAlign = 'center';
+                        jCtx.fillText('▶ ボタンで右に進んでボスに会おう！', 320, 60);
+                    }
+                    if (jEnemy) drawFighter(jCtx, jEnemy);
+                    drawFighter(jCtx, jPlayer);
+                    updateAndDrawProjectiles(jCtx, 'journey', dt);
+                    updateAndDrawFloatingTexts(jCtx, 'journey', dt);
+                }
+
+                if (currentStep === 6 && oPlayer && oEnemy) {
+                    onlineSyncTimer += dt;
+                    if (onlineSyncTimer >= 0.12) {
+                        onlineSyncTimer = 0;
+                        const ping = Math.round((onlineConnected ? 18 : 34) + Math.sin(now * 0.004) * 8);
+                        const pingEl = document.getElementById('online-ping');
+                        if (pingEl) pingEl.textContent = `PING: ${ping}ms`;
+                        if (onlineChannel && onlineConnected) {
+                            try {
+                                onlineChannel.postMessage({ room: onlineRoomCode, type: 'state', x: oPlayer.x });
+                            } catch (_e) {}
+                        }
+                    }
+
+                    if (!onlineOver) {
+                        if (oPlayer.state === 'idle' && oPlayer.hitstunTimer <= 0) {
+                            const oSpeed = Math.max(120, Number(oPlayer.speed) || 230);
+                            if (isMovingLeft()) oPlayer.x -= oSpeed * dt;
+                            if (isMovingRight()) oPlayer.x += oSpeed * dt;
+                            oPlayer.x = Math.max(40, Math.min(600, oPlayer.x));
+                        }
+                        oPlayer.facing = oPlayer.x <= oEnemy.x ? 1 : -1;
+                        oEnemy.facing = -oPlayer.facing;
+
+                        oEnemy.aiTimer -= dt * 1.35;
+                        if (oEnemy.state === 'idle') {
+                            const dist = Math.abs(oEnemy.x - oPlayer.x);
+                            if (dist > 112) {
+                                oEnemy.x += oEnemy.facing * oEnemy.speed * dt;
+                            } else if (oEnemy.aiTimer <= 0) {
+                                const r = Math.random();
+                                oEnemy.state = r < 0.42 ? 'atk1' : r < 0.78 ? 'atk2' : 'atk3';
+                                oEnemy.stateTimer = 0.34;
+                                oEnemy.hitDone = false;
+                                oEnemy.aiTimer = oEnemy.aiCd;
+                            }
+                        }
+
+                        updateFighter(oPlayer, oEnemy, dt, 'online', (tgt) => {
+                            grantExp(Math.round(12 * getExpMultiplier()), 'online', tgt);
+                        });
+                        updateFighter(oEnemy, oPlayer, dt, 'online');
+                        updateOnlineHPUI();
+
+                        if (oEnemy.hp <= 0 || oPlayer.hp <= 0) {
+                            onlineOver = true;
+                            const won = oEnemy.hp <= 0;
+                            if (won && !onlineRewardGranted) {
+                                onlineRewardGranted = true;
+                                grantExp(Math.round(85 * getExpMultiplier()), 'online', oEnemy);
+                            }
+                            document.getElementById('online-result').textContent = won ? '🏆 オンライン勝利！' : '💀 オンライン敗北...';
+                            document.getElementById('online-overlay').classList.remove('hidden');
+                        }
+                    }
+
+                    const og = oCtx.createLinearGradient(0, 0, 0, 310);
+                    og.addColorStop(0, '#090d16');
+                    og.addColorStop(1, '#1e1b4b');
+                    oCtx.fillStyle = og;
+                    oCtx.fillRect(0, 0, 640, 310);
+                    oCtx.fillStyle = '#312e81';
+                    oCtx.fillRect(0, 310, 640, 90);
+                    drawFighter(oCtx, oEnemy);
+                    drawFighter(oCtx, oPlayer);
+                    updateAndDrawProjectiles(oCtx, 'online', dt);
+                    updateAndDrawFloatingTexts(oCtx, 'online', dt);
+                }
+            } catch (_e) {}
+
+            requestAnimationFrame(mainLoop);
+        }
+
+        // 初期起動
+        let appInitialized = false;
+        function initApp() {
+            if (appInitialized) return;
+            appInitialized = true;
+            try {
+                bindHadoukenCanvas();
+                loadHadoukenProfile();
+                const h1Icon = document.querySelector('header h1 span');
+                if (h1Icon) {
+                    h1Icon.classList.add('cursor-pointer');
+                    h1Icon.addEventListener('click', () => {
+                        hardieTapCount++;
+                        clearTimeout(hardieTapTimer);
+                        hardieTapTimer = setTimeout(() => { hardieTapCount = 0; }, 1400);
+                        if (hardieTapCount >= 7) {
+                            hardieTapCount = 0;
+                            toggleSuperExtremeHardieMode();
+                        }
+                    });
+                }
+                refreshDrawView();
+                autoPlaceJoints(true);
+                updateLevelHUD();
+                savedStageProgress = loadStageProgress();
+                battleRound = savedStageProgress.battleRound;
+                journeyStage = savedStageProgress.journeyStage;
+                requestAnimationFrame(mainLoop);
+            } catch (_e) {}
+        }
+        window.addEventListener('DOMContentLoaded', initApp);
+        window.addEventListener('load', initApp);
+    </script>
+</body>
+</html>
